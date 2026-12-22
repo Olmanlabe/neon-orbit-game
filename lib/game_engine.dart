@@ -747,8 +747,19 @@ class GameEngine {
       ));
     }
 
-    // Spawn shards or power-up (balanced economy)
-    if (type == NodeType.boss) {
+    // Spawn shards or power-up (no shards or shield/magnet in Zen mode)
+    if (isZen) {
+      if (idx >= 4 && _rng.nextDouble() < 0.08) {
+        final px = (midX + (_rng.nextDouble() - 0.5) * 35.0)
+            .clamp(36.0, logicalWidth - 36.0);
+        powerUps.add(PowerUpItem(
+          type: PowerUpType.slowMo,
+          x: px,
+          y: midY,
+          phase: _rng.nextDouble() * 2 * pi,
+        ));
+      }
+    } else if (type == NodeType.boss) {
       for (int k = -1; k <= 1; k++) {
         shards.add(EnergyShard(
           x: (newX + k * 34.0).clamp(30.0, logicalWidth - 30.0),
@@ -1400,27 +1411,11 @@ class GameEngine {
         }
       }
 
-      // Fall check
-      final fallThreshold = hasTide ? tideY + 8 : camY - logicalHeight * 0.36;
+      // Fall check: falling below the bottom of the screen ends the run in all modes
+      final fallThreshold = hasTide ? tideY + 8 : camY - logicalHeight * 0.30;
       if (orbY < fallThreshold) {
-        if (hasTide) {
-          _beginHitStop(theme, 'YÖRÜNGEDEN DÜŞTÜN!');
-          return;
-        } else {
-          // Sprint & Zen safe recovery back onto current node
-          combo = 0;
-          comboTimeLeft = 0;
-          _syncMusicIntensity();
-          isOrbiting = true;
-          currentOrbitRadius = currentNode.orbitRadius;
-          orbitRadiusVel = -160.0;
-          orbX = currentNode.x + cos(orbitAngle) * currentOrbitRadius;
-          orbY = currentNode.y + sin(orbitAngle) * currentOrbitRadius;
-          orbVx = 0;
-          orbVy = 0;
-          NativeBridge.playSound('land');
-          return;
-        }
+        _beginHitStop(theme, 'YÖRÜNGEDEN DÜŞTÜN!');
+        return;
       }
 
       trail.add(TrailPoint(orbX, orbY, isFever ? 0.55 : 0.36));
@@ -1690,6 +1685,7 @@ class GameEngine {
     GameTheme theme, {
     bool absolute = false,
   }) {
+    if (mode == GameMode.zen) return;
     final m = profile.currentMission;
     if (m.kind != kind) return;
     if (absolute) {
