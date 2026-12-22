@@ -89,9 +89,6 @@ class _LaunchIntroOverlayState extends State<LaunchIntroOverlay>
           widget.theme.ink,
           bgReveal,
         )!;
-        final barWidth = 44.0 * Curves.easeOut.transform(_interval(v, 0.44, 0.62));
-        final subtitleAlpha =
-            Curves.easeOut.transform(_interval(v, 0.48, 0.66));
 
         return IgnorePointer(
           ignoring: bgReveal > 0.75,
@@ -123,41 +120,16 @@ class _LaunchIntroOverlayState extends State<LaunchIntroOverlay>
                   top: titleY,
                   child: Opacity(
                     opacity: titleAppear,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'ORBELIS',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: titleColor,
-                            fontSize: 38,
-                            fontWeight: FontWeight.w300,
-                            letterSpacing: letterSpace,
-                            decoration: TextDecoration.none,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          width: barWidth,
-                          height: 2,
-                          color: widget.theme.accent,
-                        ),
-                        const SizedBox(height: 10),
-                        Opacity(
-                          opacity: subtitleAlpha,
-                          child: Text(
-                            'K İ N E T İ K   Y Ö R Ü N G E',
-                            style: TextStyle(
-                              color: widget.theme.accent,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 2.4,
-                              decoration: TextDecoration.none,
-                            ),
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      'ORBELIS',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: titleColor,
+                        fontSize: 38,
+                        fontWeight: FontWeight.w300,
+                        letterSpacing: letterSpace,
+                        decoration: TextDecoration.none,
+                      ),
                     ),
                   ),
                 ),

@@ -5,6 +5,7 @@ import 'themes.dart';
 
 class CosmeticPreviewBox extends StatefulWidget {
   final GameTheme theme;
+  final double size;
   final OrbSkinType? orb;
   final TrailStyleType? trail;
   final NodeStyleType? node;
@@ -13,6 +14,7 @@ class CosmeticPreviewBox extends StatefulWidget {
   const CosmeticPreviewBox({
     super.key,
     required this.theme,
+    this.size = 56,
     this.orb,
     this.trail,
     this.node,
@@ -45,18 +47,14 @@ class _CosmeticPreviewBoxState extends State<CosmeticPreviewBox>
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 44,
-      height: 44,
+      width: widget.size,
+      height: widget.size,
       decoration: BoxDecoration(
-        color: widget.theme.bgBottom.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(
-          color: widget.theme.accent.withValues(alpha: 0.45),
-          width: 1.0,
-        ),
+        color: widget.theme.bgBottom.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
         child: AnimatedBuilder(
           animation: _ctrl,
           builder: (_, __) {
@@ -101,11 +99,11 @@ class _CosmeticPreviewPainter extends CustomPainter {
     final angle = t * 2 * pi;
 
     if (orb != null) {
-      _paintOrb(canvas, cx, cy, 10.5, angle, orb!);
+      _paintOrb(canvas, cx, cy, size.width * 0.23, angle, orb!);
     } else if (trail != null) {
       _paintTrail(canvas, size, angle, trail!);
     } else if (node != null) {
-      _paintNode(canvas, cx, cy, 13.5, angle, node!);
+      _paintNode(canvas, cx, cy, size.width * 0.30, angle, node!);
     } else if (impact != null) {
       _paintImpact(canvas, cx, cy, size.width * 0.42, t, impact!);
     }
