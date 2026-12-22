@@ -23,8 +23,8 @@ class NeonOrbitApp extends StatelessWidget {
     return MaterialApp(
       title: 'Neon Orbit',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF060914),
+      theme: ThemeData.light().copyWith(
+        scaffoldBackgroundColor: const Color(0xFFF7F5F0),
       ),
       home: const GameScreen(),
     );
@@ -139,6 +139,7 @@ class _GameScreenState extends State<GameScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: _theme.bgTop,
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _engine.tap(_theme),
@@ -176,8 +177,8 @@ class _GameScreenState extends State<GameScreen>
       badges.add(_powerBadge('KALKAN', _theme.primary));
     }
     if (_engine.magnetTimeLeft > 0) {
-      badges.add(_powerBadge(
-          'MIKNATIS ${_engine.magnetTimeLeft.ceil()}s', _theme.gold));
+      badges.add(
+          _powerBadge('MIKNATIS ${_engine.magnetTimeLeft.ceil()}s', _theme.gold));
     }
     if (_engine.slowMoTimeLeft > 0) {
       badges.add(_powerBadge(
@@ -185,7 +186,7 @@ class _GameScreenState extends State<GameScreen>
     }
     if (badges.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.only(top: 6),
       child: Wrap(
         spacing: 8,
         alignment: WrapAlignment.center,
@@ -196,19 +197,26 @@ class _GameScreenState extends State<GameScreen>
 
   Widget _powerBadge(String text, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.7)),
+        color: _theme.surface.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.75), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: _theme.isLight ? 0.08 : 0.28),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Text(
         text,
         style: TextStyle(
           color: color,
           fontSize: 10,
-          fontWeight: FontWeight.w900,
-          letterSpacing: 0.8,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.0,
         ),
       ),
     );
@@ -216,119 +224,124 @@ class _GameScreenState extends State<GameScreen>
 
   Widget _buildTopHud() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Left: Shards & Best
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'EN İYİ: ${_engine.bestScore}',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.72),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-                const SizedBox(height: 4),
                 Row(
                   children: [
-                    Icon(Icons.diamond, color: _theme.gold, size: 15),
-                    const SizedBox(width: 4),
+                    Icon(Icons.diamond_rounded, color: _theme.gold, size: 17),
+                    const SizedBox(width: 5),
                     Text(
                       '${_engine.totalShards}',
                       style: TextStyle(
-                        color: _theme.gold,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                        color: _theme.ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ],
                 ),
+                const SizedBox(height: 3),
+                Text(
+                  'EN İYİ ${_engine.bestScore}',
+                  style: TextStyle(
+                    color: _theme.ink.withValues(alpha: 0.5),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
+                ),
               ],
             ),
           ),
+          // Center: Score & Precision Overdrive Bar
           if (_engine.state != GameState.menu)
             Column(
               children: [
                 Text(
                   '${_engine.score}',
                   style: TextStyle(
-                    color: _engine.isFever ? _theme.gold : Colors.white,
-                    fontSize: 40,
-                    fontWeight: FontWeight.w900,
-                    height: 1.0,
-                    shadows: [
-                      Shadow(
-                        color: (_engine.isFever ? _theme.gold : _theme.primary)
-                            .withValues(alpha: 0.75),
-                        blurRadius: 16,
-                      ),
-                    ],
+                    color: _engine.isFever ? _theme.primary : _theme.ink,
+                    fontSize: 44,
+                    fontWeight: FontWeight.w400,
+                    height: 0.95,
+                    letterSpacing: 1.0,
                   ),
                 ),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: 112,
-                  child: Column(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: _engine.isFever
-                              ? (_engine.feverTimeLeft / 5.5).clamp(0.0, 1.0)
-                              : _engine.feverMeter,
-                          minHeight: 6,
-                          backgroundColor: Colors.white.withValues(alpha: 0.14),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            _engine.isFever ? _theme.gold : _theme.primary,
-                          ),
-                        ),
+                const SizedBox(height: 4),
+                Text(
+                  _engine.isFever
+                      ? 'AŞIRI YÜK 2x'
+                      : (_engine.combo > 1
+                          ? 'KOMBO x${_engine.combo}'
+                          : 'NEON ORBIT'),
+                  style: TextStyle(
+                    color: _engine.isFever
+                        ? _theme.primary
+                        : _theme.accent,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2.2,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Container(
+                  width: 124,
+                  height: 6,
+                  padding: const EdgeInsets.all(1),
+                  decoration: BoxDecoration(
+                    color: _theme.surface.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(
+                      color: _theme.accent.withValues(alpha: 0.65),
+                      width: 0.9,
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: _engine.isFever
+                          ? (_engine.feverTimeLeft / 5.5).clamp(0.0, 1.0)
+                          : _engine.feverMeter,
+                      backgroundColor: Colors.transparent,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        _engine.isFever ? _theme.gold : _theme.primary,
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        _engine.isFever
-                            ? 'AŞIRI YÜK 2x'
-                            : (_engine.combo > 1
-                                ? 'KOMBO x${_engine.combo}'
-                                : 'ENERJİ'),
-                        style: TextStyle(
-                          color: _engine.isFever
-                              ? _theme.gold
-                              : Colors.white.withValues(alpha: 0.65),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ],
             )
           else
             const Spacer(),
+          // Right: Minimal line-art mute button
           Expanded(
             child: Align(
               alignment: Alignment.topRight,
               child: GestureDetector(
                 onTap: _toggleMute,
                 child: Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
+                    color: _theme.surface.withValues(alpha: 0.72),
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
+                      color: _theme.ink.withValues(alpha: 0.14),
                     ),
                   ),
                   child: Icon(
-                    _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-                    color: Colors.white.withValues(alpha: 0.85),
-                    size: 20,
+                    _muted
+                        ? Icons.volume_off_outlined
+                        : Icons.volume_up_outlined,
+                    color: _theme.ink.withValues(alpha: 0.8),
+                    size: 19,
                   ),
                 ),
               ),
@@ -344,73 +357,85 @@ class _GameScreenState extends State<GameScreen>
     final prog = _engine.profile.missionProgress.clamp(0, m.target);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
       child: Column(
         children: [
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Text(
             'NEON ORBIT',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.white,
-              fontSize: 40,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 3.0,
-              shadows: [
-                Shadow(color: _theme.primary, blurRadius: 24),
-                Shadow(color: _theme.secondary, blurRadius: 40),
-              ],
+              color: _theme.ink,
+              fontSize: 36,
+              fontWeight: FontWeight.w300,
+              letterSpacing: 6.0,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            'TEK DOKUNUŞLA YÜKSEL',
-            style: TextStyle(
-              color: _theme.primary,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 3.2,
-            ),
-          ),
-          const SizedBox(height: 14),
-          // Active Mission Card
+          const SizedBox(height: 6),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            width: 44,
+            height: 2,
+            color: _theme.accent,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'K İ N E T İ K   Y Ö R Ü N G E',
+            style: TextStyle(
+              color: _theme.accent,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 2.2,
+            ),
+          ),
+          const SizedBox(height: 18),
+          // Mission Card (Tactile Porcelain)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.48),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _theme.gold.withValues(alpha: 0.4)),
+              color: _theme.surface.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: _theme.accent.withValues(alpha: 0.4),
+                width: 1.0,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: _theme.isLight ? 0.06 : 0.25),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
             child: Row(
               children: [
-                Icon(Icons.bolt_rounded, color: _theme.gold, size: 20),
-                const SizedBox(width: 8),
+                Icon(Icons.track_changes_rounded, color: _theme.primary, size: 20),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'GÖREV: ${m.title}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
+                        m.title,
+                        style: TextStyle(
+                          color: _theme.ink,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 6),
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(3),
                         child: LinearProgressIndicator(
                           value: (prog / m.target).clamp(0.0, 1.0),
                           minHeight: 4,
-                          backgroundColor: Colors.white12,
-                          valueColor: AlwaysStoppedAnimation(_theme.gold),
+                          backgroundColor: _theme.ink.withValues(alpha: 0.09),
+                          valueColor: AlwaysStoppedAnimation(_theme.primary),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Text(
                   '$prog/${m.target}\n+${m.rewardShards}♦',
                   textAlign: TextAlign.right,
@@ -424,102 +449,108 @@ class _GameScreenState extends State<GameScreen>
             ),
           ),
           const Spacer(),
-          // Play button
+          // Primary Play Button (Matte Obsidian & Brushed Gold)
           GestureDetector(
             onTap: () => _engine.startGame(),
             child: Container(
-              width: 210,
+              width: 220,
               height: 56,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [_theme.primary, _theme.secondary],
-                ),
+                color: _theme.nodeBody,
                 borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: _theme.accent, width: 1.5),
                 boxShadow: [
                   BoxShadow(
-                    color: _theme.primary.withValues(alpha: 0.55),
-                    blurRadius: 20,
-                    spreadRadius: 1,
+                    color: Colors.black.withValues(alpha: _theme.isLight ? 0.2 : 0.45),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
                   ),
                 ],
               ),
               alignment: Alignment.center,
-              child: const Text(
-                'OYNA',
-                style: TextStyle(
-                  color: Colors.black,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 2.5,
-                ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.play_arrow_rounded, color: _theme.primary, size: 24),
+                  const SizedBox(width: 6),
+                  const Text(
+                    'OYNA',
+                    style: TextStyle(
+                      color: Color(0xFFF7F5F0),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 3.0,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
           const SizedBox(height: 14),
-          // Shop & Stats buttons
+          // Shop & Stats pills
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               _menuPillButton(
-                Icons.auto_awesome_rounded,
+                Icons.auto_awesome_outlined,
                 'MAĞAZA',
-                _theme.primary,
                 _openShopSheet,
               ),
               const SizedBox(width: 12),
               _menuPillButton(
-                Icons.leaderboard_rounded,
+                Icons.bar_chart_rounded,
                 'İSTATİSTİK',
-                _theme.gold,
                 _openStatsSheet,
               ),
             ],
           ),
           const SizedBox(height: 18),
           Text(
-            'TEMALAR',
+            _theme.name.toUpperCase(),
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.6),
-              fontSize: 11,
+              color: _theme.ink.withValues(alpha: 0.55),
+              fontSize: 10.5,
               fontWeight: FontWeight.w800,
-              letterSpacing: 2.0,
+              letterSpacing: 2.2,
             ),
           ),
-          const SizedBox(height: 8),
-          _buildThemeSelector(),
           const SizedBox(height: 10),
+          _buildThemeSelector(),
+          const SizedBox(height: 12),
         ],
       ),
     );
   }
 
-  Widget _menuPillButton(
-    IconData icon,
-    String label,
-    Color color,
-    VoidCallback onTap,
-  ) {
+  Widget _menuPillButton(IconData icon, String label, VoidCallback onTap) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.5),
+          color: _theme.surface.withValues(alpha: 0.88),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: color.withValues(alpha: 0.55)),
+          border: Border.all(color: _theme.ink.withValues(alpha: 0.14)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: _theme.isLight ? 0.05 : 0.25),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: color, size: 16),
+            Icon(icon, color: _theme.accent, size: 16),
             const SizedBox(width: 6),
             Text(
               label,
               style: TextStyle(
-                color: color,
-                fontSize: 12,
+                color: _theme.ink,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w800,
-                letterSpacing: 1.0,
+                letterSpacing: 1.2,
               ),
             ),
           ],
@@ -538,27 +569,28 @@ class _GameScreenState extends State<GameScreen>
         return GestureDetector(
           onTap: () => _selectTheme(i),
           child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 7),
+            margin: const EdgeInsets.symmetric(horizontal: 8),
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
                 color: selected
-                    ? Colors.white
-                    : Colors.white.withValues(alpha: 0.18),
-                width: selected ? 2.5 : 1.0,
+                    ? _theme.primary
+                    : _theme.ink.withValues(alpha: 0.2),
+                width: selected ? 2.2 : 1.0,
               ),
             ),
             child: Stack(
               alignment: Alignment.center,
               children: [
                 Container(
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(
-                      colors: [t.primary, t.secondary],
+                      colors: [t.bgTop, t.nodeBody, t.primary],
+                      stops: const [0.0, 0.55, 1.0],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -566,16 +598,16 @@ class _GameScreenState extends State<GameScreen>
                 ),
                 if (!unlocked)
                   Container(
-                    width: 36,
-                    height: 36,
+                    width: 34,
+                    height: 34,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.black.withValues(alpha: 0.68),
+                      color: Colors.black.withValues(alpha: 0.58),
                     ),
                     child: const Icon(
                       Icons.lock_rounded,
-                      color: Colors.white70,
-                      size: 15,
+                      color: Colors.white,
+                      size: 14,
                     ),
                   ),
               ],
@@ -589,21 +621,21 @@ class _GameScreenState extends State<GameScreen>
   Widget _buildGameOverOverlay() {
     return Center(
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 26),
-        padding: const EdgeInsets.all(22),
+        margin: const EdgeInsets.symmetric(horizontal: 28),
+        padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: _theme.bgBottom.withValues(alpha: 0.94),
+          color: _theme.surface.withValues(alpha: 0.96),
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: (_engine.isNewBest ? _theme.gold : _theme.danger)
+            color: (_engine.isNewBest ? _theme.gold : _theme.accent)
                 .withValues(alpha: 0.65),
-            width: 1.8,
+            width: 1.4,
           ),
           boxShadow: [
             BoxShadow(
-              color: (_engine.isNewBest ? _theme.gold : _theme.danger)
-                  .withValues(alpha: 0.25),
-              blurRadius: 28,
+              color: Colors.black.withValues(alpha: _theme.isLight ? 0.14 : 0.45),
+              blurRadius: 30,
+              offset: const Offset(0, 12),
             ),
           ],
         ),
@@ -616,48 +648,48 @@ class _GameScreenState extends State<GameScreen>
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
-                  color: _theme.gold.withValues(alpha: 0.2),
+                  color: _theme.gold.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: _theme.gold),
                 ),
                 child: Text(
-                  'YENİ REKOR!',
+                  'YENİ REKOR',
                   style: TextStyle(
                     color: _theme.gold,
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 1.5,
+                    letterSpacing: 1.8,
                   ),
                 ),
               ),
-            const Text(
-              'OYUN BİTTİ',
+            Text(
+              'TUR BİTTİ',
               style: TextStyle(
-                color: Colors.white,
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 2.0,
+                color: _theme.ink,
+                fontSize: 24,
+                fontWeight: FontWeight.w400,
+                letterSpacing: 3.5,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 _statCol('SKOR', '${_engine.score}', _theme.primary),
-                _statCol('EN İYİ', '${_engine.bestScore}', _theme.gold),
-                _statCol('MAKS KOMBO', 'x${_engine.maxCombo}', _theme.secondary),
+                _statCol('EN İYİ', '${_engine.bestScore}', _theme.ink),
+                _statCol('KOMBO', 'x${_engine.maxCombo}', _theme.accent),
               ],
             ),
             const SizedBox(height: 12),
             Text(
-              '+${_engine.runShards} Kristal Toplandı',
+              '+${_engine.runShards} Kristal',
               style: TextStyle(
-                color: _theme.gold.withValues(alpha: 0.9),
+                color: _theme.gold,
                 fontSize: 13,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             if (_engine.canRevive()) ...[
               GestureDetector(
                 onTap: () => _engine.revive(_theme),
@@ -665,18 +697,18 @@ class _GameScreenState extends State<GameScreen>
                   width: double.infinity,
                   height: 46,
                   decoration: BoxDecoration(
-                    color: _theme.gold.withValues(alpha: 0.18),
+                    color: _theme.gold.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(23),
-                    border: Border.all(color: _theme.gold, width: 1.5),
+                    border: Border.all(color: _theme.gold, width: 1.3),
                   ),
                   alignment: Alignment.center,
                   child: Text(
                     '10 ♦ İLE DEVAM ET',
                     style: TextStyle(
                       color: _theme.gold,
-                      fontSize: 15,
+                      fontSize: 14,
                       fontWeight: FontWeight.w900,
-                      letterSpacing: 1.4,
+                      letterSpacing: 1.5,
                     ),
                   ),
                 ),
@@ -693,25 +725,18 @@ class _GameScreenState extends State<GameScreen>
                 width: double.infinity,
                 height: 50,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [_theme.primary, _theme.secondary],
-                  ),
+                  color: _theme.nodeBody,
                   borderRadius: BorderRadius.circular(25),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _theme.primary.withValues(alpha: 0.45),
-                      blurRadius: 16,
-                    ),
-                  ],
+                  border: Border.all(color: _theme.accent, width: 1.3),
                 ),
                 alignment: Alignment.center,
                 child: const Text(
                   'TEKRAR OYNA',
                   style: TextStyle(
-                    color: Colors.black,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.8,
+                    color: Color(0xFFF7F5F0),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2.2,
                   ),
                 ),
               ),
@@ -728,10 +753,10 @@ class _GameScreenState extends State<GameScreen>
                 child: Text(
                   'ANA MENÜ & MAĞAZA',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.68),
-                    fontSize: 12,
+                    color: _theme.ink.withValues(alpha: 0.58),
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 1.3,
+                    letterSpacing: 1.5,
                   ),
                 ),
               ),
@@ -748,10 +773,10 @@ class _GameScreenState extends State<GameScreen>
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.55),
+            color: _theme.ink.withValues(alpha: 0.48),
             fontSize: 10,
             fontWeight: FontWeight.w800,
-            letterSpacing: 1.0,
+            letterSpacing: 1.2,
           ),
         ),
         const SizedBox(height: 4),
@@ -760,7 +785,7 @@ class _GameScreenState extends State<GameScreen>
           style: TextStyle(
             color: color,
             fontSize: 22,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ],
@@ -770,7 +795,7 @@ class _GameScreenState extends State<GameScreen>
   void _openShopSheet() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: _theme.bgBottom,
+      backgroundColor: _theme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -779,7 +804,7 @@ class _GameScreenState extends State<GameScreen>
           builder: (ctx, setSheetState) {
             final p = _engine.profile;
             return Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(22),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -788,25 +813,26 @@ class _GameScreenState extends State<GameScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'MAĞAZA & GÖRÜNÜM',
+                        Text(
+                          'MAĞAZA',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: _theme.ink,
                             fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.4,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 2.2,
                           ),
                         ),
                         Row(
                           children: [
-                            Icon(Icons.diamond, color: _theme.gold, size: 18),
+                            Icon(Icons.diamond_rounded,
+                                color: _theme.gold, size: 18),
                             const SizedBox(width: 4),
                             Text(
                               '${_engine.totalShards}',
                               style: TextStyle(
-                                color: _theme.gold,
+                                color: _theme.ink,
                                 fontSize: 16,
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ],
@@ -817,10 +843,10 @@ class _GameScreenState extends State<GameScreen>
                     Text(
                       'KÜRE ŞEKİLLERİ',
                       style: TextStyle(
-                        color: _theme.primary,
-                        fontSize: 12,
+                        color: _theme.accent,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
+                        letterSpacing: 1.5,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -856,10 +882,10 @@ class _GameScreenState extends State<GameScreen>
                     Text(
                       'KUYRUK EFEKTLERİ',
                       style: TextStyle(
-                        color: _theme.secondary,
-                        fontSize: 12,
+                        color: _theme.accent,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
+                        letterSpacing: 1.5,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -913,16 +939,16 @@ class _GameScreenState extends State<GameScreen>
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: selected
-              ? _theme.primary.withValues(alpha: 0.16)
-              : Colors.white.withValues(alpha: 0.05),
+              ? _theme.primary.withValues(alpha: 0.10)
+              : _theme.ink.withValues(alpha: 0.04),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: selected
                 ? _theme.primary
-                : Colors.white.withValues(alpha: 0.12),
+                : _theme.ink.withValues(alpha: 0.1),
           ),
         ),
         child: Row(
@@ -930,8 +956,8 @@ class _GameScreenState extends State<GameScreen>
           children: [
             Text(
               title,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: _theme.ink,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
               ),
@@ -946,10 +972,10 @@ class _GameScreenState extends State<GameScreen>
                 ),
               )
             else if (unlocked)
-              const Text(
+              Text(
                 'KULLAN',
                 style: TextStyle(
-                  color: Colors.white70,
+                  color: _theme.ink.withValues(alpha: 0.6),
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
@@ -958,7 +984,7 @@ class _GameScreenState extends State<GameScreen>
               Text(
                 '$cost ♦',
                 style: TextStyle(
-                  color: canAfford ? _theme.gold : Colors.white38,
+                  color: canAfford ? _theme.gold : _theme.ink.withValues(alpha: 0.35),
                   fontSize: 13,
                   fontWeight: FontWeight.w900,
                 ),
@@ -973,25 +999,25 @@ class _GameScreenState extends State<GameScreen>
     final p = _engine.profile;
     showModalBottomSheet(
       context: context,
-      backgroundColor: _theme.bgBottom,
+      backgroundColor: _theme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
         return Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(22),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'İSTATİSTİKLER & EN İYİ 5',
+                Text(
+                  'İSTATİSTİKLER',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: _theme.ink,
                     fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.4,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2.2,
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -1000,21 +1026,24 @@ class _GameScreenState extends State<GameScreen>
                 _statRow('En Uzun Kombo', 'x${p.allTimeMaxCombo}'),
                 _statRow('Kırılan Lazer Kalkanı', '${p.totalShieldsSmashed}'),
                 _statRow('Kıl Payı / Son Anda', '${p.totalCloseCalls}'),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 Text(
                   'EN YÜKSEK 5 SKOR',
                   style: TextStyle(
-                    color: _theme.gold,
-                    fontSize: 12,
+                    color: _theme.accent,
+                    fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
+                    letterSpacing: 1.5,
                   ),
                 ),
                 const SizedBox(height: 8),
                 if (p.topScores.isEmpty)
-                  const Text(
+                  Text(
                     'Henüz kayıtlı tur yok.',
-                    style: TextStyle(color: Colors.white54, fontSize: 13),
+                    style: TextStyle(
+                      color: _theme.ink.withValues(alpha: 0.5),
+                      fontSize: 13,
+                    ),
                   )
                 else
                   ...List.generate(p.topScores.length, (i) {
@@ -1036,12 +1065,15 @@ class _GameScreenState extends State<GameScreen>
         children: [
           Text(
             label,
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
+            style: TextStyle(
+              color: _theme.ink.withValues(alpha: 0.7),
+              fontSize: 13,
+            ),
           ),
           Text(
             val,
             style: TextStyle(
-              color: _theme.primary,
+              color: _theme.ink,
               fontSize: 14,
               fontWeight: FontWeight.w800,
             ),

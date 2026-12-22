@@ -1041,7 +1041,7 @@ class GameEngine {
       score += pts;
       NativeBridge.playSound('land');
       NativeBridge.hapticLight();
-      _spawnBurst(orbX, orbY, Colors.white, 8, speed: 110);
+      _spawnBurst(orbX, orbY, theme.accent, 8, speed: 110);
       shockwaves.add(Shockwave(
         x: node.x,
         y: node.y,

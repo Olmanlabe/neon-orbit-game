@@ -3,20 +3,30 @@ import 'package:flutter/material.dart';
 class GameTheme {
   final String id;
   final String name;
+  final bool isLight;
   final Color bgTop;
   final Color bgBottom;
-  final Color primary;
-  final Color secondary;
-  final Color danger;
-  final Color gold;
+  final Color ink;
+  final Color surface;
+  final Color nodeBody;
+  final Color accent; // Brushed bronze / gold / copper
+  final Color primary; // Active orb / energy
+  final Color secondary; // Secondary accent
+  final Color danger; // Laser hazard & wave
+  final Color gold; // Shards & highlights
   final int unlockScore;
   final int unlockShards;
 
   const GameTheme({
     required this.id,
     required this.name,
+    required this.isLight,
     required this.bgTop,
     required this.bgBottom,
+    required this.ink,
+    required this.surface,
+    required this.nodeBody,
+    required this.accent,
     required this.primary,
     required this.secondary,
     required this.danger,
@@ -32,50 +42,70 @@ class GameTheme {
 
 const List<GameTheme> gameThemes = [
   GameTheme(
-    id: 'cyber',
-    name: 'Siber Mavi',
-    bgTop: Color(0xFF060914),
-    bgBottom: Color(0xFF0D1326),
-    primary: Color(0xFF00F5FF),
-    secondary: Color(0xFFFF2A85),
-    danger: Color(0xFFFF3355),
-    gold: Color(0xFFFFD166),
+    id: 'porcelain',
+    name: 'Porselen & Obsidyen',
+    isLight: true,
+    bgTop: Color(0xFFF7F5F0),
+    bgBottom: Color(0xFFE5E2DA),
+    ink: Color(0xFF1D1E22),
+    surface: Color(0xFFFDFBF7),
+    nodeBody: Color(0xFF1F2126),
+    accent: Color(0xFFC59B5F),
+    primary: Color(0xFFFF5A36),
+    secondary: Color(0xFFD97B48),
+    danger: Color(0xFFFF4633),
+    gold: Color(0xFFD49B38),
     unlockScore: 0,
     unlockShards: 0,
   ),
   GameTheme(
-    id: 'solar',
-    name: 'Güneş Patlaması',
-    bgTop: Color(0xFF120706),
-    bgBottom: Color(0xFF210E0A),
-    primary: Color(0xFFFFB703),
-    secondary: Color(0xFFFB5607),
-    danger: Color(0xFFFF0054),
-    gold: Color(0xFFFFF3B0),
+    id: 'jade_marble',
+    name: 'Yeşim & Mermer',
+    isLight: true,
+    bgTop: Color(0xFFF1F5F2),
+    bgBottom: Color(0xFFDCE5DF),
+    ink: Color(0xFF162420),
+    surface: Color(0xFFF8FBF9),
+    nodeBody: Color(0xFF1A2C27),
+    accent: Color(0xFFC4A76B),
+    primary: Color(0xFF0E9F74),
+    secondary: Color(0xFF2B7A78),
+    danger: Color(0xFFE84855),
+    gold: Color(0xFFCFA03F),
     unlockScore: 400,
     unlockShards: 20,
   ),
   GameTheme(
-    id: 'synth',
-    name: 'Synthwave Mor',
-    bgTop: Color(0xFF0C0518),
-    bgBottom: Color(0xFF190A2E),
-    primary: Color(0xFFE040FB),
-    secondary: Color(0xFF38BDF8),
-    danger: Color(0xFFFF2A6D),
-    gold: Color(0xFFFDE047),
+    id: 'terracotta',
+    name: 'Terrakota & Kum',
+    isLight: true,
+    bgTop: Color(0xFFF8F0E7),
+    bgBottom: Color(0xFFE9D8C5),
+    ink: Color(0xFF2B1D16),
+    surface: Color(0xFFFCF7F1),
+    nodeBody: Color(0xFF2E2019),
+    accent: Color(0xFFD68649),
+    primary: Color(0xFFE85D2A),
+    secondary: Color(0xFFC2593F),
+    danger: Color(0xFFD92B3A),
+    gold: Color(0xFFD99B26),
     unlockScore: 1000,
     unlockShards: 50,
   ),
   GameTheme(
-    id: 'matrix',
-    name: 'Zümrüt Akış',
-    bgTop: Color(0xFF04100A),
-    bgBottom: Color(0xFF092115),
-    primary: Color(0xFF10B981),
-    secondary: Color(0xFFA3E635),
-    danger: Color(0xFFFF3B30),
-    gold: Color(0xFFFACC15),
+    id: 'obsidian_noir',
+    name: 'Gece Obsidyen',
+    isLight: false,
+    bgTop: Color(0xFF121418),
+    bgBottom: Color(0xFF1C1F26),
+    ink: Color(0xFFF2EFE9),
+    surface: Color(0xFF22262E),
+    nodeBody: Color(0xFF0E1014),
+    accent: Color(0xFFD8B273),
+    primary: Color(0xFFFF6242),
+    secondary: Color(0xFFE09F5A),
+    danger: Color(0xFFFF3B4E),
+    gold: Color(0xFFEBC066),
     unlockScore: 2000,
     unlockShards: 100,
   ),
