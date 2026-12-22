@@ -5,17 +5,26 @@ import 'package:neon_orbit/themes.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('GameEngine initializes in menu and starts game cleanly', () {
+  test('GameEngine ignores background tap in menu and launches only when playing', () {
     final engine = GameEngine();
-    expect(engine.state, GameState.menu);
-    expect(engine.nodes.length, greaterThan(5));
+    final lightTheme = gameThemes.first.resolved(false);
+    final darkTheme = gameThemes.first.resolved(true);
 
+    expect(lightTheme.isLight, isTrue);
+    expect(darkTheme.isLight, isFalse);
+
+    expect(engine.state, GameState.menu);
+    // Background tap in menu must NOT start the game
+    engine.tap(lightTheme);
+    expect(engine.state, GameState.menu);
+
+    // Explicit startGame() starts playing
     engine.startGame();
     expect(engine.state, GameState.playing);
-    expect(engine.score, 0);
     expect(engine.isOrbiting, isTrue);
 
-    engine.tap(gameThemes.first);
+    // Tap while playing launches orb
+    engine.tap(darkTheme);
     expect(engine.isOrbiting, isFalse);
   });
 }

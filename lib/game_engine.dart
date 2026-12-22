@@ -546,16 +546,7 @@ class GameEngine {
   }
 
   void tap(GameTheme theme) {
-    if (state == GameState.menu) {
-      startGame();
-      return;
-    }
-    if (state == GameState.gameOver) {
-      if (gameOverCooldown <= 0) {
-        startGame();
-      }
-      return;
-    }
+    if (state != GameState.playing) return;
     if (hitStopLeft > 0 || !isOrbiting) return;
 
     _launchOrb(theme);

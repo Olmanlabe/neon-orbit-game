@@ -38,6 +38,85 @@ class GameTheme {
   bool isUnlocked(int bestScore, int totalShards) {
     return bestScore >= unlockScore || totalShards >= unlockShards;
   }
+
+  /// Returns either the light or dark tactile edition of this palette for free.
+  GameTheme resolved(bool darkMode) {
+    if (!darkMode) return this;
+    switch (id) {
+      case 'porcelain':
+        return GameTheme(
+          id: id,
+          name: name,
+          isLight: false,
+          bgTop: const Color(0xFF13151A),
+          bgBottom: const Color(0xFF1E2129),
+          ink: const Color(0xFFF3F0EA),
+          surface: const Color(0xFF232731),
+          nodeBody: const Color(0xFF0E1014),
+          accent: const Color(0xFFD9B476),
+          primary: const Color(0xFFFF6442),
+          secondary: const Color(0xFFE3935B),
+          danger: const Color(0xFFFF463B),
+          gold: const Color(0xFFEBC066),
+          unlockScore: unlockScore,
+          unlockShards: unlockShards,
+        );
+      case 'jade_marble':
+        return GameTheme(
+          id: id,
+          name: name,
+          isLight: false,
+          bgTop: const Color(0xFF0E1715),
+          bgBottom: const Color(0xFF162521),
+          ink: const Color(0xFFEDF5F1),
+          surface: const Color(0xFF1C2E29),
+          nodeBody: const Color(0xFF0A110F),
+          accent: const Color(0xFFD4B97E),
+          primary: const Color(0xFF18C991),
+          secondary: const Color(0xFF43B3AE),
+          danger: const Color(0xFFFF4D5E),
+          gold: const Color(0xFFE8C060),
+          unlockScore: unlockScore,
+          unlockShards: unlockShards,
+        );
+      case 'terracotta':
+        return GameTheme(
+          id: id,
+          name: name,
+          isLight: false,
+          bgTop: const Color(0xFF1A120E),
+          bgBottom: const Color(0xFF281B15),
+          ink: const Color(0xFFF7ECE3),
+          surface: const Color(0xFF30221B),
+          nodeBody: const Color(0xFF130D0A),
+          accent: const Color(0xFFE59A5E),
+          primary: const Color(0xFFFF6D3B),
+          secondary: const Color(0xFFDB7456),
+          danger: const Color(0xFFFF384C),
+          gold: const Color(0xFFF0B74A),
+          unlockScore: unlockScore,
+          unlockShards: unlockShards,
+        );
+      default:
+        return GameTheme(
+          id: id,
+          name: name,
+          isLight: false,
+          bgTop: const Color(0xFF0F1320),
+          bgBottom: const Color(0xFF192036),
+          ink: const Color(0xFFEEF2FA),
+          surface: const Color(0xFF202942),
+          nodeBody: const Color(0xFF0A0D16),
+          accent: const Color(0xFFD6B57A),
+          primary: const Color(0xFF4F8CFF),
+          secondary: const Color(0xFF7FA8FF),
+          danger: const Color(0xFFFF4757),
+          gold: const Color(0xFFEBC367),
+          unlockScore: unlockScore,
+          unlockShards: unlockShards,
+        );
+    }
+  }
 }
 
 const List<GameTheme> gameThemes = [
@@ -93,19 +172,19 @@ const List<GameTheme> gameThemes = [
     unlockShards: 50,
   ),
   GameTheme(
-    id: 'obsidian_noir',
-    name: 'Gece Obsidyen',
-    isLight: false,
-    bgTop: Color(0xFF121418),
-    bgBottom: Color(0xFF1C1F26),
-    ink: Color(0xFFF2EFE9),
-    surface: Color(0xFF22262E),
-    nodeBody: Color(0xFF0E1014),
-    accent: Color(0xFFD8B273),
-    primary: Color(0xFFFF6242),
-    secondary: Color(0xFFE09F5A),
-    danger: Color(0xFFFF3B4E),
-    gold: Color(0xFFEBC066),
+    id: 'sapphire_ivory',
+    name: 'Safir & Fildişi',
+    isLight: true,
+    bgTop: Color(0xFFF0F3F9),
+    bgBottom: Color(0xFFDCE3F0),
+    ink: Color(0xFF161D2E),
+    surface: Color(0xFFF8FAFE),
+    nodeBody: Color(0xFF192238),
+    accent: Color(0xFFC8A66B),
+    primary: Color(0xFF2D6AE0),
+    secondary: Color(0xFF5686E8),
+    danger: Color(0xFFE63946),
+    gold: Color(0xFFD4A039),
     unlockScore: 2000,
     unlockShards: 100,
   ),
