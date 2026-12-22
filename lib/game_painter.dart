@@ -864,24 +864,21 @@ class GamePainter extends CustomPainter {
   ) {
     final bob = sin(engine.time * 3.5 + pu.phase) * 3.5 * scale;
     final cy = sy + bob;
-    final r = 12.5 * scale;
+    final r = 13.5 * scale;
     Color col;
-    String sym;
     switch (pu.type) {
       case PowerUpType.magnet:
         col = theme.gold;
-        sym = 'M';
         break;
       case PowerUpType.shield:
         col = theme.primary;
-        sym = 'K';
         break;
       case PowerUpType.slowMo:
         col = theme.secondary;
-        sym = 'Z';
         break;
     }
 
+    // Soft shadow & ceramic token base
     canvas.drawCircle(
       Offset(sx + 2 * scale, cy + 3 * scale),
       r,
@@ -899,18 +896,111 @@ class GamePainter extends CustomPainter {
         ..strokeWidth = 2.0 * scale,
     );
 
-    final tp = TextPainter(
-      text: TextSpan(
-        text: sym,
-        style: TextStyle(
-          color: theme.ink,
-          fontSize: 11 * scale,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, Offset(sx - tp.width / 2, cy - tp.height / 2));
+    // Crisp vector icons instead of letters
+    switch (pu.type) {
+      case PowerUpType.shield:
+        // Heraldic shield icon
+        final s = r * 0.56;
+        final shieldPath = Path()
+          ..moveTo(sx, cy - s * 0.95)
+          ..lineTo(sx + s * 0.82, cy - s * 0.55)
+          ..lineTo(sx + s * 0.72, cy + s * 0.18)
+          ..quadraticBezierTo(sx + s * 0.45, cy + s * 0.78, sx, cy + s * 1.0)
+          ..quadraticBezierTo(
+              sx - s * 0.45, cy + s * 0.78, sx - s * 0.72, cy + s * 0.18)
+          ..lineTo(sx - s * 0.82, cy - s * 0.55)
+          ..close();
+        canvas.drawPath(
+          shieldPath,
+          Paint()..color = col.withValues(alpha: 0.22),
+        );
+        canvas.drawPath(
+          shieldPath,
+          Paint()
+            ..color = col
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.8 * scale
+            ..strokeJoin = StrokeJoin.round,
+        );
+        break;
+
+      case PowerUpType.magnet:
+        // U-shaped horseshoe magnet icon
+        final s = r * 0.48;
+        final magPath = Path()
+          ..moveTo(sx - s * 0.75, cy - s * 0.85)
+          ..lineTo(sx - s * 0.75, cy + s * 0.1)
+          ..arcToPoint(
+            Offset(sx + s * 0.75, cy + s * 0.1),
+            radius: Radius.circular(s * 0.75),
+            clockwise: false,
+          )
+          ..lineTo(sx + s * 0.75, cy - s * 0.85);
+        canvas.drawPath(
+          magPath,
+          Paint()
+            ..color = col
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.6 * scale
+            ..strokeCap = StrokeCap.butt,
+        );
+        // Metallic magnet pole tips
+        final tipPaint = Paint()
+          ..color = theme.ink
+          ..strokeWidth = 2.6 * scale
+          ..strokeCap = StrokeCap.butt;
+        canvas.drawLine(
+          Offset(sx - s * 0.75, cy - s * 0.92),
+          Offset(sx - s * 0.75, cy - s * 0.52),
+          tipPaint,
+        );
+        canvas.drawLine(
+          Offset(sx + s * 0.75, cy - s * 0.92),
+          Offset(sx + s * 0.75, cy - s * 0.52),
+          tipPaint,
+        );
+        break;
+
+      case PowerUpType.slowMo:
+        // Hourglass (kum saati) icon
+        final s = r * 0.52;
+        final glassPath = Path()
+          ..moveTo(sx - s * 0.72, cy - s * 0.85)
+          ..lineTo(sx + s * 0.72, cy - s * 0.85)
+          ..lineTo(sx + s * 0.12, cy)
+          ..lineTo(sx + s * 0.72, cy + s * 0.85)
+          ..lineTo(sx - s * 0.72, cy + s * 0.85)
+          ..lineTo(sx - s * 0.12, cy)
+          ..close();
+        canvas.drawPath(
+          glassPath,
+          Paint()..color = col.withValues(alpha: 0.22),
+        );
+        canvas.drawPath(
+          glassPath,
+          Paint()
+            ..color = col
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.65 * scale
+            ..strokeJoin = StrokeJoin.round,
+        );
+        // Top & bottom caps
+        final capPaint = Paint()
+          ..color = col
+          ..strokeWidth = 2.0 * scale
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(
+          Offset(sx - s * 0.85, cy - s * 0.85),
+          Offset(sx + s * 0.85, cy - s * 0.85),
+          capPaint,
+        );
+        canvas.drawLine(
+          Offset(sx - s * 0.85, cy + s * 0.85),
+          Offset(sx + s * 0.85, cy + s * 0.85),
+          capPaint,
+        );
+        break;
+    }
   }
 
   void _drawAimPreview(
