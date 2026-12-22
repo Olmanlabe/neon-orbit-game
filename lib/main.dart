@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'game_engine.dart';
 import 'game_painter.dart';
 import 'native_bridge.dart';
+import 'shop_previews.dart';
 import 'skins_missions.dart';
 import 'themes.dart';
 
@@ -73,6 +74,9 @@ class _GameScreenState extends State<GameScreen>
 
   Future<void> _loadPrefs() async {
     final best = await NativeBridge.getInt('best_score');
+    final dailyBest =
+        await NativeBridge.getInt('daily_best_${GameEngine.todayDateKey}');
+    final sprintBest = await NativeBridge.getInt('sprint_best');
     final bestH = await NativeBridge.getInt('best_height');
     final shards = await NativeBridge.getInt('total_shards');
     final themeIdx = await NativeBridge.getInt('theme_idx');
@@ -82,6 +86,8 @@ class _GameScreenState extends State<GameScreen>
     if (!mounted) return;
     setState(() {
       _engine.bestScore = best;
+      _engine.dailyBest = dailyBest;
+      _engine.sprintBest = sprintBest;
       _engine.bestHeight = bestH.toDouble();
       _engine.totalShards = shards;
       _selectedThemeIdx = themeIdx.clamp(0, gameThemes.length - 1);
@@ -370,7 +376,9 @@ class _GameScreenState extends State<GameScreen>
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'EN İYİ ${_engine.bestScore}',
+                    _engine.mode == GameMode.zen
+                        ? 'ZEN MODU'
+                        : 'EN İYİ ${_engine.activeModeBest}',
                     style: TextStyle(
                       color: _theme.ink.withValues(alpha: 0.55),
                       fontSize: 10,
@@ -382,7 +390,7 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
           ),
-          // Center: Score & Precision Overdrive Bar (during play / gameOver)
+          // Center: Score, Sprint Timer & Overdrive Bar
           if (_engine.state != GameState.menu)
             IgnorePointer(
               child: Column(
@@ -399,13 +407,20 @@ class _GameScreenState extends State<GameScreen>
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _engine.isFever
-                        ? 'AŞIRI YÜK 2x'
-                        : (_engine.combo > 1
-                            ? 'KOMBO x${_engine.combo}'
-                            : 'NEON ORBIT'),
+                    _engine.mode == GameMode.sprint
+                        ? 'SÜRE ${_engine.sprintTimeLeft.ceil()} sn'
+                        : (_engine.isFever
+                            ? 'AŞIRI YÜK 2x'
+                            : (_engine.mode == GameMode.daily
+                                ? 'GÜNLÜK PARKUR'
+                                : (_engine.mode == GameMode.zen
+                                    ? 'ZEN MODU'
+                                    : 'NEON ORBIT'))),
                     style: TextStyle(
-                      color: _engine.isFever ? _theme.primary : _theme.accent,
+                      color: (_engine.mode == GameMode.sprint &&
+                              _engine.sprintTimeLeft <= 10)
+                          ? _theme.danger
+                          : (_engine.isFever ? _theme.primary : _theme.accent),
                       fontSize: 9.5,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 2.2,
@@ -427,12 +442,18 @@ class _GameScreenState extends State<GameScreen>
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(3),
                       child: LinearProgressIndicator(
-                        value: _engine.isFever
-                            ? (_engine.feverTimeLeft / 5.5).clamp(0.0, 1.0)
-                            : _engine.feverMeter,
+                        value: _engine.mode == GameMode.sprint
+                            ? (_engine.sprintTimeLeft / GameEngine.sprintDuration)
+                                .clamp(0.0, 1.0)
+                            : (_engine.isFever
+                                ? (_engine.feverTimeLeft / 5.5).clamp(0.0, 1.0)
+                                : _engine.feverMeter),
                         backgroundColor: Colors.transparent,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          _engine.isFever ? _theme.gold : _theme.primary,
+                          _engine.mode == GameMode.sprint &&
+                                  _engine.sprintTimeLeft <= 10
+                              ? _theme.danger
+                              : (_engine.isFever ? _theme.gold : _theme.primary),
                         ),
                       ),
                     ),
@@ -442,7 +463,7 @@ class _GameScreenState extends State<GameScreen>
             )
           else
             const Spacer(),
-          // Right: Single clean Settings button (holds Theme, Sound, Shop, Stats, Mission)
+          // Right: Single clean Settings button
           Expanded(
             child: Align(
               alignment: Alignment.topRight,
@@ -487,8 +508,15 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  /// Ultra-clean gallery-grade main menu: only title, live orbiting canvas, and OYNA.
+  /// Ultra-clean gallery-grade main menu: title, live orbiting canvas, compact mode selector, and OYNA.
   Widget _buildMenuOverlay() {
+    const modeLabels = [
+      (GameMode.classic, 'KLASİK'),
+      (GameMode.daily, 'GÜNLÜK'),
+      (GameMode.sprint, '60sn'),
+      (GameMode.zen, 'ZEN'),
+    ];
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       child: Column(
@@ -521,6 +549,64 @@ class _GameScreenState extends State<GameScreen>
             ),
           ),
           const Spacer(),
+          // Compact 4-mode selector pill
+          Container(
+            height: 40,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: _theme.surface.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: _theme.ink.withValues(alpha: 0.14)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black
+                      .withValues(alpha: _theme.isLight ? 0.06 : 0.28),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: modeLabels.map((entry) {
+                final m = entry.$1;
+                final lbl = entry.$2;
+                final active = _engine.mode == m;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    setState(() {
+                      _engine.mode = m;
+                      _engine.resetWorld(toMenu: true);
+                      NativeBridge.playSound('shard');
+                      NativeBridge.hapticLight();
+                    });
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    padding: const EdgeInsets.symmetric(horizontal: 13),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: active ? _theme.nodeBody : Colors.transparent,
+                      borderRadius: BorderRadius.circular(17),
+                    ),
+                    child: Text(
+                      lbl,
+                      style: TextStyle(
+                        color: active
+                            ? const Color(0xFFF7F5F0)
+                            : _theme.ink.withValues(alpha: 0.62),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 14),
           // Single primary Play Button
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -560,7 +646,7 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
         ],
       ),
     );
@@ -625,7 +711,7 @@ class _GameScreenState extends State<GameScreen>
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 _statCol('SKOR', '${_engine.score}', _theme.primary),
-                _statCol('EN İYİ', '${_engine.bestScore}', _theme.ink),
+                _statCol('EN İYİ', '${_engine.activeModeBest}', _theme.ink),
                 _statCol('KOMBO', 'x${_engine.maxCombo}', _theme.accent),
               ],
             ),
@@ -874,6 +960,40 @@ class _GameScreenState extends State<GameScreen>
                               : _buildStatsTab(t)),
                     ),
                   ),
+                  if (_engine.state == GameState.playing) ...[
+                    const SizedBox(height: 12),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        NativeBridge.stopMusic();
+                        setState(() {
+                          _engine.resetWorld(toMenu: true);
+                        });
+                      },
+                      child: Container(
+                        width: double.infinity,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: t.ink.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: t.ink.withValues(alpha: 0.16),
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          'ANA EKRANA DÖN',
+                          style: TextStyle(
+                            color: t.ink.withValues(alpha: 0.85),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             );
@@ -1311,6 +1431,7 @@ class _GameScreenState extends State<GameScreen>
               cost: s.cost,
               unlocked: unlocked,
               selected: selected,
+              leading: CosmeticPreviewBox(theme: t, orb: s.type),
               onTap: () async {
                 if (unlocked) {
                   p.selectedSkinIdx = i;
@@ -1341,6 +1462,7 @@ class _GameScreenState extends State<GameScreen>
               cost: tr.cost,
               unlocked: unlocked,
               selected: selected,
+              leading: CosmeticPreviewBox(theme: t, trail: tr.type),
               onTap: () async {
                 if (unlocked) {
                   p.selectedTrailIdx = i;
@@ -1371,6 +1493,7 @@ class _GameScreenState extends State<GameScreen>
               cost: ns.cost,
               unlocked: unlocked,
               selected: selected,
+              leading: CosmeticPreviewBox(theme: t, node: ns.type),
               onTap: () async {
                 if (unlocked) {
                   p.selectedNodeIdx = i;
@@ -1401,6 +1524,7 @@ class _GameScreenState extends State<GameScreen>
               cost: imp.cost,
               unlocked: unlocked,
               selected: selected,
+              leading: CosmeticPreviewBox(theme: t, impact: imp.type),
               onTap: () async {
                 if (unlocked) {
                   p.selectedImpactIdx = i;

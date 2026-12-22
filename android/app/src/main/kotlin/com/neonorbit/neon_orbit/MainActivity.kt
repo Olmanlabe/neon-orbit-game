@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.random.Random
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.neonorbit/native"
@@ -21,7 +22,8 @@ class MainActivity : FlutterActivity() {
     private val sampleRate = 22050
 
     private val musicPlaying = AtomicBoolean(false)
-    private val musicIntensity = AtomicInteger(0) // 0=normal, 1=fever
+    // 0 = calm bass, 1 = bass + melodic arp (combo 3-4), 2 = full + hi-hat shimmer (combo 5+ / fever)
+    private val musicIntensity = AtomicInteger(0)
     private var musicThread: Thread? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,7 +91,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "setMusicIntensity" -> {
                         val level = call.argument<Int>("level") ?: 0
-                        musicIntensity.set(level)
+                        musicIntensity.set(level.coerceIn(0, 2))
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -100,7 +102,7 @@ class MainActivity : FlutterActivity() {
     private fun startMusicLoop() {
         if (musicPlaying.getAndSet(true)) return
         musicThread = Thread {
-            val bufferSamples = sampleRate / 4 // 250ms per beat step (120 BPM 8th notes)
+            val bufferSamples = sampleRate / 4 // 250ms per 8th-note step (120 BPM)
             val track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -123,24 +125,48 @@ class MainActivity : FlutterActivity() {
                 65.41, 65.41, 77.78, 65.41,
                 87.31, 87.31, 98.00, 77.78
             )
+            val arpNotes = doubleArrayOf(
+                261.63, 311.13, 392.00, 523.25,
+                349.23, 392.00, 466.16, 587.33
+            )
+            val rng = Random(7)
             var step = 0
             try {
                 track.play()
                 val buf = ShortArray(bufferSamples)
                 while (musicPlaying.get()) {
-                    val freq = bassNotes[step % bassNotes.size]
-                    val fever = musicIntensity.get() > 0
-                    val vol = if (fever) 0.11 else 0.075
+                    val bassFreq = bassNotes[step % bassNotes.size]
+                    val arpFreq = arpNotes[step % arpNotes.size]
+                    val intensity = musicIntensity.get()
+                    val baseVol = when (intensity) {
+                        0 -> 0.072
+                        1 -> 0.095
+                        else -> 0.115
+                    }
+
                     for (i in 0 until bufferSamples) {
                         val t = i.toDouble() / sampleRate
                         val progress = i.toDouble() / bufferSamples
-                        val env = exp(-progress * 3.8)
-                        var s = sin(2.0 * PI * freq * t) * 0.75 +
-                                sin(2.0 * PI * freq * 2.0 * t) * 0.25
-                        if (fever) {
-                            s += sin(2.0 * PI * freq * 4.0 * t) * 0.15
+                        val bassEnv = exp(-progress * 3.8)
+                        var s = (sin(2.0 * PI * bassFreq * t) * 0.72 +
+                                sin(2.0 * PI * bassFreq * 2.0 * t) * 0.28) * bassEnv
+
+                        // Layer 2 (Combo 3-4+): bright melodic synth arpeggio
+                        if (intensity >= 1) {
+                            val arpEnv = exp(-progress * 6.5)
+                            s += sin(2.0 * PI * arpFreq * t) * 0.34 * arpEnv
                         }
-                        buf[i] = (s * env * vol * Short.MAX_VALUE)
+
+                        // Layer 3 (Combo 5+ / Fever): crisp hi-hat tick + octave shimmer
+                        if (intensity >= 2) {
+                            val hatEnv = exp(-progress * 26.0)
+                            val noise = (rng.nextDouble() * 2.0 - 1.0)
+                            s += noise * 0.16 * hatEnv
+                            val highEnv = exp(-progress * 8.0)
+                            s += sin(2.0 * PI * arpFreq * 2.0 * t) * 0.22 * highEnv
+                        }
+
+                        buf[i] = (s * baseVol * Short.MAX_VALUE)
                             .toInt()
                             .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                             .toShort()
@@ -170,6 +196,11 @@ class MainActivity : FlutterActivity() {
         audioExecutor.execute {
             try {
                 val samples = when (type) {
+                    "tick" -> {
+                        // Mechanical watch-wind slingshot tension tick (pitch rises with step 1..9)
+                        val freq = 420.0 + (combo.coerceIn(0, 9) * 65.0)
+                        generateSweep(freq, freq * 1.15, 0.024, 0.16)
+                    }
                     "launch" -> generateSweep(260.0, 560.0, 0.065, 0.25)
                     "land" -> generateSweep(190.0, 110.0, 0.075, 0.28)
                     "perfect" -> {
@@ -181,6 +212,9 @@ class MainActivity : FlutterActivity() {
                         val freq = scale[idx]
                         generateChime(freq, freq * 1.5, 0.14, 0.30)
                     }
+                    "bumper" -> generateChime(660.0, 990.0, 0.11, 0.30)
+                    "portal" -> generateArpeggio(doubleArrayOf(392.0, 587.33, 880.0, 1174.66), 0.22, 0.30)
+                    "shatter" -> generateNoiseBurst(0.14, 0.30)
                     "shard" -> generateSweep(1200.0, 1850.0, 0.06, 0.22)
                     "powerup" -> generateArpeggio(doubleArrayOf(523.25, 783.99, 1046.50), 0.18, 0.30)
                     "shield_save" -> generateSweep(700.0, 280.0, 0.14, 0.32)
@@ -196,6 +230,22 @@ class MainActivity : FlutterActivity() {
             } catch (_: Throwable) {
             }
         }
+    }
+
+    private fun generateNoiseBurst(durationSec: Double, volume: Double): ShortArray {
+        val count = (sampleRate * durationSec).toInt()
+        val buf = ShortArray(count)
+        val rng = Random(13)
+        for (i in 0 until count) {
+            val t = i.toDouble() / sampleRate
+            val progress = i.toDouble() / count
+            val env = exp(-progress * 6.5)
+            val crinkle = (rng.nextDouble() * 2.0 - 1.0) * 0.65 +
+                    sin(2.0 * PI * 1950.0 * t) * 0.35
+            val s = crinkle * env * volume
+            buf[i] = (s * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
+        return buf
     }
 
     private fun generateSweep(startFreq: Double, endFreq: Double, durationSec: Double, volume: Double): ShortArray {

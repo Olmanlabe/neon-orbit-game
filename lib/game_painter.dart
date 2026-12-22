@@ -90,6 +90,40 @@ class GamePainter extends CustomPainter {
       _drawNode(canvas, node, toScreenX(node.x + node.recoilX), sy, scale, nodeStyle);
     }
 
+    // 6b. Portals (linked entry & exit rings)
+    for (final p in engine.portals) {
+      final sy1 = toScreenY(p.entryY);
+      final sy2 = toScreenY(p.exitY);
+      if ((sy1 < -120 && sy2 < -120) ||
+          (sy1 > size.height + 120 && sy2 > size.height + 120)) {
+        continue;
+      }
+      _drawPortalPair(
+        canvas,
+        p,
+        toScreenX(p.entryX),
+        sy1,
+        toScreenX(p.exitX),
+        sy2,
+        scale,
+      );
+    }
+
+    // 6c. Bronze Bumpers
+    for (final b in engine.bumpers) {
+      final sy = toScreenY(b.y);
+      if (sy < -80 || sy > size.height + 80) continue;
+      _drawBumper(canvas, b, toScreenX(b.x), sy, scale);
+    }
+
+    // 6d. Breakable Glass Barriers
+    for (final g in engine.barriers) {
+      if (g.broken) continue;
+      final sy = toScreenY(g.y);
+      if (sy < -60 || sy > size.height + 60) continue;
+      _drawGlassBarrier(canvas, g, toScreenX(g.x), sy, scale);
+    }
+
     // 7. Faceted Crystal Shards
     for (final sh in engine.shards) {
       if (sh.collected) continue;
@@ -157,8 +191,9 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 12. Translucent Glass Wave Tide
-    if (engine.state != GameState.menu) {
+    // 12. Translucent Glass Wave Tide (Classic & Daily only)
+    if (engine.state != GameState.menu &&
+        (engine.mode == GameMode.classic || engine.mode == GameMode.daily)) {
       _drawGlassWaveTide(canvas, size, scale, toScreenY(engine.tideY));
     }
 
@@ -1503,6 +1538,179 @@ class GamePainter extends CustomPainter {
         ..color = Colors.white.withValues(alpha: 0.78)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0 * scale,
+    );
+  }
+
+  void _drawBumper(
+    Canvas canvas,
+    Bumper b,
+    double sx,
+    double sy,
+    double scale,
+  ) {
+    final bounce = 1.0 + b.hitAnim * 0.34;
+    final r = b.radius * scale * bounce;
+    final center = Offset(sx, sy);
+
+    // Shadow
+    canvas.drawCircle(
+      Offset(sx + 2 * scale, sy + 4 * scale),
+      r,
+      Paint()
+        ..color = Colors.black.withValues(alpha: theme.isLight ? 0.16 : 0.4)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale),
+    );
+
+    // Brushed bronze-gold bumper body
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.3, -0.3),
+          colors: [
+            Color.lerp(theme.gold, Colors.white, 0.35)!,
+            theme.accent,
+            theme.nodeBody,
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: r)),
+    );
+    // Glowing coral outer elastic ring
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..color = Color.lerp(theme.gold, theme.primary, 0.5 + b.hitAnim * 0.5)!
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (2.4 + b.hitAnim * 1.6) * scale,
+    );
+    // Inner bullseye dot
+    canvas.drawCircle(
+      center,
+      r * 0.36,
+      Paint()..color = theme.surface.withValues(alpha: 0.9),
+    );
+  }
+
+  void _drawPortalPair(
+    Canvas canvas,
+    PortalPair p,
+    double ex,
+    double ey,
+    double ox,
+    double oy,
+    double scale,
+  ) {
+    // Subtle dotted link between entry and exit
+    final dx = ox - ex;
+    final dy = oy - ey;
+    final dist = sqrt(dx * dx + dy * dy);
+    final steps = (dist / (14 * scale)).floor().clamp(4, 24);
+    final linkPaint = Paint()
+      ..color = theme.secondary.withValues(alpha: 0.24)
+      ..strokeWidth = 1.2 * scale;
+    for (int i = 1; i < steps; i += 2) {
+      final t1 = i / steps;
+      final t2 = min(1.0, (i + 0.55) / steps);
+      canvas.drawLine(
+        Offset(ex + dx * t1, ey + dy * t1),
+        Offset(ex + dx * t2, ey + dy * t2),
+        linkPaint,
+      );
+    }
+
+    _drawPortalRing(canvas, ex, ey, p.radius * scale, theme.secondary,
+        engine.time * 3.5, scale, p.pulseAnim);
+    _drawPortalRing(canvas, ox, oy, p.radius * scale, theme.primary,
+        -engine.time * 3.5, scale, p.pulseAnim);
+  }
+
+  void _drawPortalRing(
+    Canvas canvas,
+    double sx,
+    double sy,
+    double r,
+    Color col,
+    double spin,
+    double scale,
+    double pulse,
+  ) {
+    final center = Offset(sx, sy);
+    final rr = r * (1.0 + pulse * 0.25);
+    canvas.drawCircle(
+      center,
+      rr * 1.15,
+      Paint()
+        ..color = col.withValues(alpha: 0.26)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 * scale),
+    );
+    canvas.drawCircle(
+      center,
+      rr * 0.85,
+      Paint()..color = col.withValues(alpha: 0.16),
+    );
+    final rect = Rect.fromCircle(center: center, radius: rr);
+    final arcPaint = Paint()
+      ..color = col
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6 * scale
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, spin, 2.1, false, arcPaint);
+    canvas.drawArc(rect, spin + pi, 2.1, false, arcPaint);
+    canvas.drawCircle(
+      center,
+      rr * 0.3,
+      Paint()..color = Colors.white.withValues(alpha: 0.85),
+    );
+  }
+
+  void _drawGlassBarrier(
+    Canvas canvas,
+    GlassBarrier g,
+    double sx,
+    double sy,
+    double scale,
+  ) {
+    final w = g.width * scale;
+    final h = g.height * scale;
+    final rect = Rect.fromCenter(center: Offset(sx, sy), width: w, height: h);
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(h * 0.45));
+
+    // Soft shadow
+    canvas.drawRRect(
+      rrect.shift(Offset(1.5 * scale, 3 * scale)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: theme.isLight ? 0.12 : 0.35)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * scale),
+    );
+
+    // Frosted glass body
+    final glassCol = Color.lerp(
+      theme.isLight ? Colors.white : theme.accent,
+      theme.primary,
+      g.flashAnim * 0.5,
+    )!;
+    canvas.drawRRect(
+      rrect,
+      Paint()..color = glassCol.withValues(alpha: theme.isLight ? 0.65 : 0.32),
+    );
+    // Crisp crystalline border
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..color = (theme.isLight ? theme.ink : Colors.white)
+            .withValues(alpha: 0.45 + g.flashAnim * 0.4)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4 * scale,
+    );
+    // Specular highlight line across top edge
+    canvas.drawLine(
+      Offset(rect.left + 6 * scale, rect.top + 2.2 * scale),
+      Offset(rect.right - 6 * scale, rect.top + 2.2 * scale),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.78)
+        ..strokeWidth = 1.3 * scale
+        ..strokeCap = StrokeCap.round,
     );
   }
 
