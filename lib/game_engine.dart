@@ -1,12 +1,18 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'native_bridge.dart';
+import 'skins_missions.dart';
 import 'themes.dart';
 
 enum GameState { menu, playing, gameOver }
 
+enum NodeType { normal, timed, reverse, gravity, boss }
+
+enum PowerUpType { magnet, shield, slowMo }
+
 class OrbitNode {
   final int index;
+  final NodeType type;
   double baseX;
   double x;
   double y;
@@ -24,10 +30,13 @@ class OrbitNode {
   double shieldRotSpeed;
   bool smashed;
   bool visited;
-  double landAnim; // 0..1 ripple on land
+  double landAnim;
+  double timedMax;
+  double timedLeft;
 
   OrbitNode({
     required this.index,
+    this.type = NodeType.normal,
     required this.baseX,
     required this.x,
     required this.y,
@@ -46,15 +55,18 @@ class OrbitNode {
     this.smashed = false,
     this.visited = false,
     this.landAnim = 0,
+    this.timedMax = 3.2,
+    this.timedLeft = 3.2,
   }) : shieldStarts = shieldStarts ?? [];
 
-  void update(double dt, double time) {
+  void update(double dt, double time, double slowFactor) {
     if (moveAmp > 0) {
       x = baseX + sin(time * moveSpeed + movePhase) * moveAmp;
     }
     if (shieldStarts.isNotEmpty && !smashed) {
       for (int i = 0; i < shieldStarts.length; i++) {
-        shieldStarts[i] = (shieldStarts[i] + shieldRotSpeed * dt) % (2 * pi);
+        shieldStarts[i] =
+            (shieldStarts[i] + shieldRotSpeed * slowFactor * dt) % (2 * pi);
       }
     }
     if (landAnim > 0) {
@@ -75,6 +87,22 @@ class EnergyShard {
   double phase;
 
   EnergyShard({
+    required this.x,
+    required this.y,
+    this.collected = false,
+    this.phase = 0,
+  });
+}
+
+class PowerUpItem {
+  final PowerUpType type;
+  double x;
+  double y;
+  bool collected;
+  double phase;
+
+  PowerUpItem({
+    required this.type,
     required this.x,
     required this.y,
     this.collected = false,
@@ -164,22 +192,39 @@ class GameEngine {
   static const double wallMargin = 16.0;
   static const double gravity = 430.0;
   static const double baseLaunchSpeed = 760.0;
+  static const double fixedDt = 1.0 / 120.0;
 
   final Random _rng = Random();
+  final PersistentProfile profile = PersistentProfile();
 
   GameState state = GameState.menu;
   int score = 0;
   int bestScore = 0;
+  double bestHeight = 0.0;
+  bool passedRecordLine = false;
   int runShards = 0;
   int totalShards = 0;
   int combo = 0;
   int maxCombo = 0;
   bool isNewBest = false;
+  bool usedRevive = false;
+  bool bouncedThisFlight = false;
 
   // Fever / Overdrive
-  double feverMeter = 0.0; // 0.0 .. 1.0
+  double feverMeter = 0.0;
   double feverTimeLeft = 0.0;
   bool get isFever => feverTimeLeft > 0;
+
+  // Active Power-ups
+  double magnetTimeLeft = 0.0;
+  double slowMoTimeLeft = 0.0;
+  bool hasShield = false;
+  double invulnTimeLeft = 0.0;
+
+  // Hit-stop
+  double hitStopLeft = 0.0;
+  String? _pendingDeathReason;
+  GameTheme? _pendingDeathTheme;
 
   // Camera & Tide
   double camY = 0.0;
@@ -188,6 +233,7 @@ class GameEngine {
   double shakeIntensity = 0.0;
   double time = 0.0;
   double logicalHeight = 800.0;
+  double _accumulator = 0.0;
 
   // Player Orb
   bool isOrbiting = true;
@@ -205,6 +251,7 @@ class GameEngine {
   // World entities
   final List<OrbitNode> nodes = [];
   final List<EnergyShard> shards = [];
+  final List<PowerUpItem> powerUps = [];
   final List<Particle> particles = [];
   final List<Shockwave> shockwaves = [];
   final List<FloatingText> floatingTexts = [];
@@ -238,16 +285,28 @@ class GameEngine {
     combo = 0;
     maxCombo = 0;
     isNewBest = false;
+    passedRecordLine = bestHeight <= 50;
+    usedRevive = false;
+    bouncedThisFlight = false;
     feverMeter = 0.0;
     feverTimeLeft = 0.0;
+    magnetTimeLeft = 0.0;
+    slowMoTimeLeft = 0.0;
+    hasShield = false;
+    invulnTimeLeft = 0.0;
+    hitStopLeft = 0.0;
+    _pendingDeathReason = null;
+    _pendingDeathTheme = null;
     camY = 0.0;
     targetCamY = 0.0;
     tideY = -300.0;
     shakeIntensity = 0.0;
     gameOverCooldown = 0.0;
+    _accumulator = 0.0;
 
     nodes.clear();
     shards.clear();
+    powerUps.clear();
     particles.clear();
     shockwaves.clear();
     floatingTexts.clear();
@@ -282,15 +341,73 @@ class GameEngine {
 
   void startGame() {
     resetWorld(toMenu: false);
+    profile.totalGames += 1;
+    profile.saveStats();
     NativeBridge.playSound('launch');
+    NativeBridge.startMusic();
+    NativeBridge.setMusicIntensity(0);
     NativeBridge.hapticLight();
+    onStateChanged?.call();
+  }
+
+  bool canRevive() => !usedRevive && totalShards >= 10 && state == GameState.gameOver;
+
+  void revive(GameTheme theme) {
+    if (!canRevive()) return;
+    totalShards -= 10;
+    usedRevive = true;
+    NativeBridge.setInt('total_shards', totalShards);
+
+    // Find safest node near camY
+    OrbitNode target = currentNode;
+    double bestDist = double.infinity;
+    for (final n in nodes) {
+      final d = (n.y - camY).abs();
+      if (d < bestDist) {
+        bestDist = d;
+        target = n;
+      }
+    }
+
+    currentNode = target;
+    lastLeftNode = null;
+    isOrbiting = true;
+    orbitAngle = pi * 0.35;
+    orbX = target.x + cos(orbitAngle) * target.orbitRadius;
+    orbY = target.y + sin(orbitAngle) * target.orbitRadius;
+    orbVx = 0;
+    orbVy = 0;
+    tideY = target.y - logicalHeight * 0.36;
+    targetCamY = target.y;
+    invulnTimeLeft = 2.0;
+    hasShield = true;
+    state = GameState.playing;
+
+    NativeBridge.playSound('revive');
+    NativeBridge.startMusic();
+    NativeBridge.hapticHeavy();
+    _spawnBurst(orbX, orbY, theme.gold, 26, speed: 240);
+    shockwaves.add(Shockwave(
+      x: orbX,
+      y: orbY,
+      maxRadius: 140,
+      maxLife: 0.5,
+      color: theme.gold,
+    ));
+    floatingTexts.add(FloatingText(
+      text: 'DEVAM!',
+      x: orbX,
+      y: orbY + 34,
+      color: theme.gold,
+      fontSize: 22,
+    ));
     onStateChanged?.call();
   }
 
   void _spawnNextNode() {
     final prev = nodes.last;
     final idx = prev.index + 1;
-    final difficulty = (idx / 35.0).clamp(0.0, 1.0);
+    final difficulty = (idx / 38.0).clamp(0.0, 1.0);
 
     final dy = 148.0 + _rng.nextDouble() * (55.0 + difficulty * 35.0);
     final newY = prev.y + dy;
@@ -299,8 +416,8 @@ class GameEngine {
     if (idx == 1) {
       newX = logicalWidth / 2 + (_rng.nextBool() ? 65 : -65);
     } else {
-      final minX = 68.0;
-      final maxX = logicalWidth - 68.0;
+      const minX = 68.0;
+      const maxX = logicalWidth - 68.0;
       newX = minX + _rng.nextDouble() * (maxX - minX);
       if ((newX - prev.baseX).abs() < 45 && _rng.nextBool()) {
         newX = (newX < logicalWidth / 2)
@@ -309,15 +426,29 @@ class GameEngine {
       }
     }
 
-    final capR = (45.0 - difficulty * 11.0).clamp(32.0, 46.0);
+    // Determine NodeType
+    NodeType type = NodeType.normal;
+    if (idx % 25 == 0) {
+      type = NodeType.boss;
+    } else if (idx >= 15 && _rng.nextDouble() < 0.16) {
+      type = NodeType.gravity;
+    } else if (idx >= 12 && _rng.nextDouble() < 0.16) {
+      type = NodeType.reverse;
+    } else if (idx >= 8 && _rng.nextDouble() < 0.18) {
+      type = NodeType.timed;
+    }
+
+    double capR = (45.0 - difficulty * 11.0).clamp(32.0, 46.0);
+    if (type == NodeType.boss) capR = 52.0;
     final perfR = capR * 0.40;
     final orbR = capR * 0.82;
-    final orbSpd = (2.9 + difficulty * 1.85) * (_rng.nextBool() ? 1 : 1);
+    double orbSpd = 2.9 + difficulty * 1.85;
+    if (type == NodeType.reverse) orbSpd *= 1.18;
 
     // Moving nodes from index 5+
     double moveAmp = 0;
     double moveSpd = 0;
-    if (idx >= 5 && _rng.nextDouble() < (0.25 + difficulty * 0.45)) {
+    if (type != NodeType.boss && idx >= 5 && _rng.nextDouble() < (0.24 + difficulty * 0.42)) {
       final roomLeft = newX - 58.0;
       final roomRight = (logicalWidth - 58.0) - newX;
       final maxAmp = min(roomLeft, roomRight).clamp(0.0, 65.0);
@@ -327,17 +458,22 @@ class GameEngine {
       }
     }
 
-    // Pulse nodes from index 12+
     double pulseAmp = 0;
-    if (idx >= 12 && _rng.nextDouble() < 0.28) {
+    if (type == NodeType.normal && idx >= 12 && _rng.nextDouble() < 0.28) {
       pulseAmp = 4.5 + difficulty * 3.0;
     }
 
-    // Hazard shields from index 6+
+    // Hazard shields
     final shields = <double>[];
     double shieldSweep = 0.85;
     double shieldRot = 0.0;
-    if (idx >= 6 && idx % 10 != 0 && _rng.nextDouble() < (0.28 + difficulty * 0.47)) {
+    if (type == NodeType.boss) {
+      final startA = _rng.nextDouble() * 2 * pi;
+      shields.add(startA);
+      shields.add((startA + pi) % (2 * pi));
+      shieldSweep = 0.95;
+      shieldRot = 1.9 * (_rng.nextBool() ? 1.0 : -1.0);
+    } else if (idx >= 6 && idx % 10 != 0 && _rng.nextDouble() < (0.26 + difficulty * 0.45)) {
       final startA = _rng.nextDouble() * 2 * pi;
       shields.add(startA);
       if (idx >= 18 && _rng.nextDouble() < (0.22 + difficulty * 0.35)) {
@@ -352,6 +488,7 @@ class GameEngine {
 
     final node = OrbitNode(
       index: idx,
+      type: type,
       baseX: newX,
       x: newX,
       y: newY,
@@ -367,12 +504,21 @@ class GameEngine {
       shieldStarts: shields,
       shieldSweep: shieldSweep,
       shieldRotSpeed: shieldRot,
+      timedMax: 3.4 - difficulty * 0.6,
+      timedLeft: 3.4 - difficulty * 0.6,
     );
     nodes.add(node);
 
-    // Spawn energy shards between prev and node
-    if (idx % 10 == 0) {
-      // Milestone ring of 3 shards
+    // Spawn shards or power-up
+    if (type == NodeType.boss) {
+      for (int k = -2; k <= 2; k++) {
+        shards.add(EnergyShard(
+          x: (newX + k * 28.0).clamp(30.0, logicalWidth - 30.0),
+          y: newY - 68.0 + k.abs() * 10.0,
+          phase: _rng.nextDouble() * 2 * pi,
+        ));
+      }
+    } else if (idx % 10 == 0) {
       for (int k = -1; k <= 1; k++) {
         shards.add(EnergyShard(
           x: (newX + k * 34.0).clamp(32.0, logicalWidth - 32.0),
@@ -380,12 +526,20 @@ class GameEngine {
           phase: _rng.nextDouble() * 2 * pi,
         ));
       }
-    } else if (_rng.nextDouble() < 0.62) {
+    } else if (idx >= 4 && _rng.nextDouble() < 0.16) {
+      final pType = PowerUpType.values[_rng.nextInt(PowerUpType.values.length)];
+      final midX = (prev.baseX + newX) * 0.5 + (_rng.nextDouble() - 0.5) * 35.0;
+      powerUps.add(PowerUpItem(
+        type: pType,
+        x: midX.clamp(36.0, logicalWidth - 36.0),
+        y: (prev.y + newY) * 0.5,
+        phase: _rng.nextDouble() * 2 * pi,
+      ));
+    } else if (_rng.nextDouble() < 0.64) {
       final midX = (prev.baseX + newX) * 0.5 + (_rng.nextDouble() - 0.5) * 40.0;
-      final midY = (prev.y + newY) * 0.5;
       shards.add(EnergyShard(
         x: midX.clamp(30.0, logicalWidth - 30.0),
-        y: midY,
+        y: (prev.y + newY) * 0.5,
         phase: _rng.nextDouble() * 2 * pi,
       ));
     }
@@ -402,15 +556,20 @@ class GameEngine {
       }
       return;
     }
-    if (!isOrbiting) return;
+    if (hitStopLeft > 0 || !isOrbiting) return;
 
-    // Launch tangentially!
+    _launchOrb(theme);
+  }
+
+  void _launchOrb(GameTheme theme) {
     isOrbiting = false;
+    bouncedThisFlight = false;
     lastLeftNode = currentNode;
     final speed = isFever ? baseLaunchSpeed * 1.12 : baseLaunchSpeed;
     orbVx = -orbitDir * sin(orbitAngle) * speed;
     orbVy = orbitDir * cos(orbitAngle) * speed;
 
+    profile.totalLaunches += 1;
     NativeBridge.playSound('launch');
     NativeBridge.hapticLight();
     _spawnBurst(orbX, orbY, theme.primary, 10, speed: 140);
@@ -420,188 +579,344 @@ class GameEngine {
     if (dt > 0.05) dt = 0.05;
     time += dt;
 
+    if (hitStopLeft > 0) {
+      hitStopLeft = max(0.0, hitStopLeft - dt);
+      if (hitStopLeft == 0 && _pendingDeathReason != null) {
+        _finalizeGameOver(_pendingDeathTheme ?? theme, _pendingDeathReason!);
+        _pendingDeathReason = null;
+        _pendingDeathTheme = null;
+      }
+      return;
+    }
+
+    _accumulator += dt;
+    while (_accumulator >= fixedDt) {
+      _fixedStep(fixedDt, theme);
+      _accumulator -= fixedDt;
+    }
+  }
+
+  void _fixedStep(double dt, GameTheme theme) {
     if (shakeIntensity > 0) {
       shakeIntensity = max(0.0, shakeIntensity - dt * 28.0);
     }
-
     if (state == GameState.gameOver && gameOverCooldown > 0) {
       gameOverCooldown = max(0.0, gameOverCooldown - dt);
     }
-
-    // Update nodes
-    for (final n in nodes) {
-      n.update(dt, time);
+    if (invulnTimeLeft > 0) {
+      invulnTimeLeft = max(0.0, invulnTimeLeft - dt);
+    }
+    if (magnetTimeLeft > 0) {
+      magnetTimeLeft = max(0.0, magnetTimeLeft - dt);
+    }
+    if (slowMoTimeLeft > 0) {
+      slowMoTimeLeft = max(0.0, slowMoTimeLeft - dt);
     }
 
-    // Update particles, shockwaves, floating texts, trail
+    final slowFactor = slowMoTimeLeft > 0 ? 0.55 : 1.0;
+
+    for (final n in nodes) {
+      n.update(dt, time, slowFactor);
+    }
+
     _updateEffects(dt);
 
     if (state == GameState.menu) {
-      orbitAngle = (orbitAngle + orbitDir * currentNode.orbitSpeed * dt) % (2 * pi);
+      orbitAngle =
+          (orbitAngle + orbitDir * currentNode.orbitSpeed * dt) % (2 * pi);
       orbX = currentNode.x + cos(orbitAngle) * currentNode.orbitRadius;
       orbY = currentNode.y + sin(orbitAngle) * currentNode.orbitRadius;
       trail.add(TrailPoint(orbX, orbY, 0.35));
       return;
     }
 
-    if (state == GameState.gameOver) {
-      return;
-    }
+    if (state == GameState.gameOver) return;
 
-    // Fever countdown
     if (feverTimeLeft > 0) {
       feverTimeLeft = max(0.0, feverTimeLeft - dt);
       if (feverTimeLeft == 0) {
         feverMeter = 0.0;
+        NativeBridge.setMusicIntensity(0);
         onStateChanged?.call();
       }
     }
 
-    // Smooth camera
     camY += (targetCamY - camY) * (1.0 - exp(-7.5 * dt));
+
+    // Record line crossing check
+    if (!passedRecordLine && bestHeight > 50 && orbY >= bestHeight) {
+      passedRecordLine = true;
+      NativeBridge.playSound('unlock');
+      NativeBridge.hapticMedium();
+      shockwaves.add(Shockwave(
+        x: orbX,
+        y: orbY,
+        maxRadius: 130,
+        maxLife: 0.55,
+        color: theme.gold,
+      ));
+      floatingTexts.add(FloatingText(
+        text: 'REKOR GEÇİLDİ!',
+        x: logicalWidth / 2,
+        y: orbY + 42,
+        color: theme.gold,
+        fontSize: 22,
+        maxLife: 1.1,
+      ));
+    }
 
     // Rising Plasma Tide
     final tideSpeed = 16.0 + (score / 120.0).clamp(0.0, 42.0);
     tideY += tideSpeed * dt;
     final minTideY = camY - logicalHeight * 0.32;
-    if (tideY < minTideY) {
-      tideY = minTideY;
-    }
+    if (tideY < minTideY) tideY = minTideY;
 
     if (isOrbiting) {
-      orbitAngle = (orbitAngle + orbitDir * currentNode.orbitSpeed * dt) % (2 * pi);
+      orbitAngle = (orbitAngle +
+              orbitDir * currentNode.orbitSpeed * slowFactor * dt) %
+          (2 * pi);
       orbX = currentNode.x + cos(orbitAngle) * currentNode.orbitRadius;
       orbY = currentNode.y + sin(orbitAngle) * currentNode.orbitRadius;
       trail.add(TrailPoint(orbX, orbY, 0.32));
 
-      // Check if tide caught the orb
-      if (orbY < tideY + 10) {
-        _triggerGameOver(theme, 'PLAZMA YÜKSELDİ!');
-      }
-    } else {
-      // Flying physics with substeps for crisp collision
-      const int subSteps = 3;
-      final subDt = dt / subSteps;
-      for (int s = 0; s < subSteps; s++) {
-        orbVy -= gravity * subDt;
-        orbX += orbVx * subDt;
-        orbY += orbVy * subDt;
-
-        // Side wall bounces
-        if (orbX - orbRadius < wallMargin) {
-          orbX = wallMargin + orbRadius;
-          orbVx = orbVx.abs() * 0.94;
-          NativeBridge.playSound('land');
-          NativeBridge.hapticLight();
-          _spawnBurst(orbX, orbY, theme.secondary, 8, speed: 120);
-        } else if (orbX + orbRadius > logicalWidth - wallMargin) {
-          orbX = logicalWidth - wallMargin - orbRadius;
-          orbVx = -orbVx.abs() * 0.94;
-          NativeBridge.playSound('land');
-          NativeBridge.hapticLight();
-          _spawnBurst(orbX, orbY, theme.secondary, 8, speed: 120);
-        }
-
-        // Shard collection
-        for (final sh in shards) {
-          if (!sh.collected) {
-            final dx = orbX - sh.x;
-            final dy = orbY - sh.y;
-            if (dx * dx + dy * dy <= 24.0 * 24.0) {
-              sh.collected = true;
-              runShards += 1;
-              totalShards += 1;
-              final pts = isFever ? 30 : 15;
-              score += pts;
-              _checkBestScore();
-              if (!isFever) {
-                _addFever(0.17, theme);
-              }
-              NativeBridge.playSound('shard');
-              NativeBridge.hapticLight();
-              _spawnBurst(sh.x, sh.y, theme.gold, 14, speed: 170);
-              floatingTexts.add(FloatingText(
-                text: '+$pts',
-                x: sh.x,
-                y: sh.y + 10,
-                color: theme.gold,
-                fontSize: 16,
-              ));
-              onStateChanged?.call();
-            }
-          }
-        }
-
-        // Node capture check
-        bool captured = false;
-        for (final node in nodes) {
-          if (node == lastLeftNode) continue;
-          final dx = orbX - node.x;
-          final dy = orbY - node.y;
-          final distSq = dx * dx + dy * dy;
-          final capR = node.currentCaptureRadius(time);
-          if (distSq <= capR * capR) {
-            final dist = sqrt(distSq);
-            final entryAngle = atan2(dy, dx);
-
-            // Check hazard shields
-            if (node.shieldStarts.isNotEmpty && !node.smashed) {
-              final hitShield = _hitsShield(entryAngle, node);
-              if (hitShield) {
-                if (isFever) {
-                  node.smashed = true;
-                  final smashPts = 50;
-                  score += smashPts;
-                  _checkBestScore();
-                  shakeIntensity = 9.0;
-                  NativeBridge.playSound('smash');
-                  NativeBridge.hapticHeavy();
-                  _spawnBurst(orbX, orbY, theme.danger, 22, speed: 240);
-                  shockwaves.add(Shockwave(
-                    x: node.x,
-                    y: node.y,
-                    maxRadius: capR * 2.2,
-                    maxLife: 0.45,
-                    color: theme.danger,
-                  ));
-                  floatingTexts.add(FloatingText(
-                    text: 'YIKIM! +$smashPts',
-                    x: node.x,
-                    y: node.y + 30,
-                    color: theme.gold,
-                    fontSize: 20,
-                  ));
-                } else {
-                  _triggerGameOver(theme, 'LAZERE ÇARPTIN!');
-                  return;
-                }
-              }
-            }
-
-            _landOnNode(node, dist, capR, entryAngle, theme);
-            captured = true;
-            break;
-          }
-        }
-        if (captured) break;
-
-        // Check fall into plasma tide
-        if (orbY < tideY + 8) {
-          _triggerGameOver(theme, 'YÖRÜNGEDEN DÜŞTÜN!');
+      // Timed node countdown
+      if (currentNode.type == NodeType.timed) {
+        currentNode.timedLeft -= dt;
+        if (currentNode.timedLeft <= 0) {
+          floatingTexts.add(FloatingText(
+            text: 'OTOMATİK FIRLATMA!',
+            x: currentNode.x,
+            y: currentNode.y + 38,
+            color: theme.secondary,
+            fontSize: 15,
+          ));
+          _launchOrb(theme);
           return;
         }
+      }
+
+      if (orbY < tideY + 10) {
+        _beginHitStop(theme, 'PLAZMA YÜKSELDİ!');
+      }
+    } else {
+      // Gravity node pull
+      for (final node in nodes) {
+        if (node == lastLeftNode || node.type != NodeType.gravity) continue;
+        final dx = node.x - orbX;
+        final dy = node.y - orbY;
+        final d2 = dx * dx + dy * dy;
+        final pullR = node.captureRadius * 2.8;
+        if (d2 < pullR * pullR && d2 > 25) {
+          final d = sqrt(d2);
+          final pull = 520.0 * (1.0 - d / pullR);
+          orbVx += (dx / d) * pull * dt;
+          orbVy += (dy / d) * pull * dt;
+        }
+      }
+
+      // Magnet shard attraction
+      if (magnetTimeLeft > 0) {
+        for (final sh in shards) {
+          if (sh.collected) continue;
+          final dx = orbX - sh.x;
+          final dy = orbY - sh.y;
+          final d2 = dx * dx + dy * dy;
+          if (d2 < 145 * 145 && d2 > 4) {
+            final d = sqrt(d2);
+            sh.x += (dx / d) * 420.0 * dt;
+            sh.y += (dy / d) * 420.0 * dt;
+          }
+        }
+      }
+
+      orbVy -= gravity * dt;
+      orbX += orbVx * dt;
+      orbY += orbVy * dt;
+
+      // Side wall bounces
+      if (orbX - orbRadius < wallMargin) {
+        orbX = wallMargin + orbRadius;
+        orbVx = orbVx.abs() * 0.94;
+        bouncedThisFlight = true;
+        NativeBridge.playSound('land');
+        NativeBridge.hapticLight();
+        _spawnBurst(orbX, orbY, theme.secondary, 8, speed: 120);
+      } else if (orbX + orbRadius > logicalWidth - wallMargin) {
+        orbX = logicalWidth - wallMargin - orbRadius;
+        orbVx = -orbVx.abs() * 0.94;
+        bouncedThisFlight = true;
+        NativeBridge.playSound('land');
+        NativeBridge.hapticLight();
+        _spawnBurst(orbX, orbY, theme.secondary, 8, speed: 120);
+      }
+
+      // Shard collection
+      for (final sh in shards) {
+        if (!sh.collected) {
+          final dx = orbX - sh.x;
+          final dy = orbY - sh.y;
+          if (dx * dx + dy * dy <= 24.0 * 24.0) {
+            sh.collected = true;
+            runShards += 1;
+            totalShards += 1;
+            final pts = isFever ? 30 : 15;
+            score += pts;
+            _checkBestScore();
+            _progressMission(MissionKind.collectShards, 1, theme);
+            _progressMission(MissionKind.reachScore, score, theme, absolute: true);
+            if (!isFever) _addFever(0.17, theme);
+            NativeBridge.playSound('shard');
+            NativeBridge.hapticLight();
+            _spawnBurst(sh.x, sh.y, theme.gold, 14, speed: 170);
+            floatingTexts.add(FloatingText(
+              text: '+$pts',
+              x: sh.x,
+              y: sh.y + 10,
+              color: theme.gold,
+              fontSize: 16,
+            ));
+            onStateChanged?.call();
+          }
+        }
+      }
+
+      // PowerUp collection
+      for (final pu in powerUps) {
+        if (!pu.collected) {
+          final dx = orbX - pu.x;
+          final dy = orbY - pu.y;
+          if (dx * dx + dy * dy <= 26.0 * 26.0) {
+            pu.collected = true;
+            _activatePowerUp(pu, theme);
+          }
+        }
+      }
+
+      // Node capture
+      for (final node in nodes) {
+        if (node == lastLeftNode) continue;
+        final dx = orbX - node.x;
+        final dy = orbY - node.y;
+        final distSq = dx * dx + dy * dy;
+        final capR = node.currentCaptureRadius(time);
+        if (distSq <= capR * capR) {
+          final dist = sqrt(distSq);
+          final entryAngle = atan2(dy, dx);
+
+          if (node.shieldStarts.isNotEmpty && !node.smashed) {
+            final hitShield = _hitsShield(entryAngle, node);
+            if (hitShield) {
+              if (isFever || invulnTimeLeft > 0) {
+                node.smashed = true;
+                const smashPts = 50;
+                score += smashPts;
+                _checkBestScore();
+                profile.totalShieldsSmashed += 1;
+                _progressMission(MissionKind.smashShield, 1, theme);
+                shakeIntensity = 9.0;
+                NativeBridge.playSound('smash');
+                NativeBridge.hapticHeavy();
+                _spawnBurst(orbX, orbY, theme.danger, 22, speed: 240);
+                shockwaves.add(Shockwave(
+                  x: node.x,
+                  y: node.y,
+                  maxRadius: capR * 2.2,
+                  maxLife: 0.45,
+                  color: theme.danger,
+                ));
+                floatingTexts.add(FloatingText(
+                  text: 'YIKIM! +$smashPts',
+                  x: node.x,
+                  y: node.y + 30,
+                  color: theme.gold,
+                  fontSize: 20,
+                ));
+              } else if (hasShield) {
+                hasShield = false;
+                node.smashed = true;
+                invulnTimeLeft = 0.7;
+                shakeIntensity = 8.0;
+                NativeBridge.playSound('shield_save');
+                NativeBridge.hapticHeavy();
+                _spawnBurst(orbX, orbY, theme.primary, 20, speed: 220);
+                floatingTexts.add(FloatingText(
+                  text: 'KALKAN KURTARDI!',
+                  x: node.x,
+                  y: node.y + 34,
+                  color: theme.primary,
+                  fontSize: 18,
+                ));
+              } else {
+                _beginHitStop(theme, 'LAZERE ÇARPTIN!');
+                return;
+              }
+            } else if (_isNearShield(entryAngle, node)) {
+              score += 30;
+              profile.totalCloseCalls += 1;
+              _progressMission(MissionKind.nearMiss, 1, theme);
+              floatingTexts.add(FloatingText(
+                text: 'KIL PAYI! +30',
+                x: node.x,
+                y: node.y + 58,
+                color: theme.secondary,
+                fontSize: 17,
+              ));
+            }
+          }
+
+          _landOnNode(node, dist, capR, entryAngle, theme);
+          break;
+        }
+      }
+
+      if (orbY < tideY + 8) {
+        _beginHitStop(theme, 'YÖRÜNGEDEN DÜŞTÜN!');
+        return;
       }
 
       trail.add(TrailPoint(orbX, orbY, isFever ? 0.55 : 0.36));
     }
 
-    // Spawn more nodes ahead and prune far-behind entities
     while (nodes.last.y < camY + logicalHeight * 1.4) {
       _spawnNextNode();
     }
     final pruneY = camY - logicalHeight * 0.8;
     nodes.removeWhere((n) => n.y < pruneY && n != currentNode);
     shards.removeWhere((s) => s.y < pruneY || s.collected);
+    powerUps.removeWhere((p) => p.y < pruneY || p.collected);
+  }
+
+  void _activatePowerUp(PowerUpItem pu, GameTheme theme) {
+    NativeBridge.playSound('powerup');
+    NativeBridge.hapticMedium();
+    String label = '';
+    Color col = theme.primary;
+    switch (pu.type) {
+      case PowerUpType.magnet:
+        magnetTimeLeft = 7.0;
+        label = 'MIKNATIS 7sn';
+        col = theme.gold;
+        break;
+      case PowerUpType.shield:
+        hasShield = true;
+        label = 'KALKAN AKTİF';
+        col = theme.primary;
+        break;
+      case PowerUpType.slowMo:
+        slowMoTimeLeft = 5.0;
+        label = 'AĞIR ÇEKİM 5sn';
+        col = theme.secondary;
+        break;
+    }
+    _spawnBurst(pu.x, pu.y, col, 16, speed: 180);
+    floatingTexts.add(FloatingText(
+      text: label,
+      x: pu.x,
+      y: pu.y + 18,
+      color: col,
+      fontSize: 17,
+    ));
+    onStateChanged?.call();
   }
 
   bool _hitsShield(double angle, OrbitNode node) {
@@ -622,6 +937,18 @@ class GameEngine {
     return false;
   }
 
+  bool _isNearShield(double angle, OrbitNode node) {
+    final normAngle = (angle % (2 * pi) + 2 * pi) % (2 * pi);
+    for (final start in node.shieldStarts) {
+      final s = (start % (2 * pi) + 2 * pi) % (2 * pi);
+      final e = (s + node.shieldSweep) % (2 * pi);
+      final d1 = min((normAngle - s).abs(), 2 * pi - (normAngle - s).abs());
+      final d2 = min((normAngle - e).abs(), 2 * pi - (normAngle - e).abs());
+      if (d1 < 0.25 || d2 < 0.25) return true;
+    }
+    return false;
+  }
+
   void _landOnNode(
     OrbitNode node,
     double dist,
@@ -633,11 +960,13 @@ class GameEngine {
     final isPerfect = dist <= node.perfectRadius;
     final isCloseCall = !isPerfect && dist >= capR * 0.83;
 
-    // Angular momentum direction
     final rx = orbX - node.x;
     final ry = orbY - node.y;
     final cross = rx * orbVy - ry * orbVx;
     orbitDir = cross >= 0 ? 1 : -1;
+    if (node.type == NodeType.reverse) {
+      orbitDir = -orbitDir;
+    }
     orbitAngle = entryAngle;
 
     currentNode = node;
@@ -646,11 +975,29 @@ class GameEngine {
     isOrbiting = true;
     targetCamY = max(targetCamY, node.y);
 
+    if (bouncedThisFlight) {
+      _progressMission(MissionKind.wallBounceLand, 1, theme);
+    }
+
     final mult = isFever ? 2 : 1;
+
+    if (node.type == NodeType.boss) {
+      final bossPts = 100 * mult;
+      score += bossPts;
+      floatingTexts.add(FloatingText(
+        text: 'GEÇİT DÜĞÜMÜ! +$bossPts',
+        x: node.x,
+        y: node.y + 52,
+        color: theme.gold,
+        fontSize: 20,
+      ));
+    }
 
     if (isPerfect) {
       combo += 1;
       if (combo > maxCombo) maxCombo = combo;
+      if (combo > profile.allTimeMaxCombo) profile.allTimeMaxCombo = combo;
+      _progressMission(MissionKind.perfectStreak, combo, theme, absolute: true);
       final pts = (20 + combo * 5) * mult;
       score += pts;
       shakeIntensity = 5.5;
@@ -671,11 +1018,11 @@ class GameEngine {
         color: theme.primary,
         fontSize: 20,
       ));
-      if (!isFever) {
-        _addFever(0.26, theme);
-      }
+      if (!isFever) _addFever(0.26, theme);
     } else if (isCloseCall) {
       combo = 0;
+      profile.totalCloseCalls += 1;
+      _progressMission(MissionKind.nearMiss, 1, theme);
       final pts = 22 * mult;
       score += pts;
       NativeBridge.playSound('land');
@@ -717,7 +1064,43 @@ class GameEngine {
     }
 
     _checkBestScore();
+    _progressMission(MissionKind.reachScore, score, theme, absolute: true);
     onStateChanged?.call();
+  }
+
+  void _progressMission(
+    MissionKind kind,
+    int value,
+    GameTheme theme, {
+    bool absolute = false,
+  }) {
+    final m = profile.currentMission;
+    if (m.kind != kind) return;
+    if (absolute) {
+      if (value > profile.missionProgress) {
+        profile.missionProgress = value;
+      }
+    } else {
+      profile.missionProgress += value;
+    }
+
+    if (profile.missionProgress >= m.target) {
+      totalShards += m.rewardShards;
+      runShards += m.rewardShards;
+      NativeBridge.setInt('total_shards', totalShards);
+      profile.missionIndex += 1;
+      profile.missionProgress = 0;
+      NativeBridge.playSound('mission');
+      floatingTexts.add(FloatingText(
+        text: 'GÖREV TAMAM! +${m.rewardShards} ♦',
+        x: logicalWidth / 2,
+        y: orbY + 64,
+        color: theme.gold,
+        fontSize: 19,
+        maxLife: 1.2,
+      ));
+    }
+    profile.saveMission();
   }
 
   void _addFever(double amount, GameTheme theme) {
@@ -726,6 +1109,7 @@ class GameEngine {
       feverTimeLeft = 5.5;
       shakeIntensity = 8.0;
       NativeBridge.playSound('fever');
+      NativeBridge.setMusicIntensity(1);
       NativeBridge.hapticHeavy();
       shockwaves.add(Shockwave(
         x: orbX,
@@ -749,21 +1133,31 @@ class GameEngine {
     if (score > bestScore) {
       bestScore = score;
       isNewBest = true;
+      if (orbY > bestHeight) {
+        bestHeight = orbY;
+      }
     }
   }
 
-  void _triggerGameOver(GameTheme theme, String reason) {
+  void _beginHitStop(GameTheme theme, String reason) {
+    hitStopLeft = 0.085;
+    shakeIntensity = 15.0;
+    _pendingDeathReason = reason;
+    _pendingDeathTheme = theme;
+    NativeBridge.hapticHeavy();
+  }
+
+  void _finalizeGameOver(GameTheme theme, String reason) {
     state = GameState.gameOver;
     gameOverCooldown = 0.35;
-    shakeIntensity = 14.0;
+    NativeBridge.stopMusic();
     NativeBridge.playSound('gameover');
-    NativeBridge.hapticHeavy();
-    _spawnBurst(orbX, orbY, theme.danger, 32, speed: 280);
-    _spawnBurst(orbX, orbY, theme.primary, 16, speed: 200);
+    _spawnBurst(orbX, orbY, theme.danger, 34, speed: 290);
+    _spawnBurst(orbX, orbY, theme.primary, 18, speed: 210);
     shockwaves.add(Shockwave(
       x: orbX,
       y: orbY,
-      maxRadius: 140,
+      maxRadius: 145,
       maxLife: 0.55,
       color: theme.danger,
     ));
@@ -775,7 +1169,10 @@ class GameEngine {
       fontSize: 18,
       maxLife: 1.0,
     ));
+    profile.recordScore(score);
+    profile.saveStats();
     NativeBridge.setInt('best_score', bestScore);
+    NativeBridge.setInt('best_height', bestHeight.round());
     NativeBridge.setInt('total_shards', totalShards);
     onStateChanged?.call();
   }

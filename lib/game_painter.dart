@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'game_engine.dart';
+import 'skins_missions.dart';
 import 'themes.dart';
 
 class GamePainter extends CustomPainter {
@@ -22,18 +23,22 @@ class GamePainter extends CustomPainter {
     // 1. Background gradient
     final bgRect = Offset.zero & size;
     final feverPulse = engine.isFever ? (0.12 + 0.08 * sin(engine.time * 12)) : 0.0;
+    final slowTint = engine.slowMoTimeLeft > 0 ? 0.08 : 0.0;
     final bgPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          Color.lerp(theme.bgTop, theme.secondary, feverPulse)!,
+          Color.lerp(
+            Color.lerp(theme.bgTop, theme.secondary, feverPulse)!,
+            const Color(0xFF1E1B4B),
+            slowTint,
+          )!,
           Color.lerp(theme.bgBottom, theme.primary, feverPulse * 0.6)!,
         ],
       ).createShader(bgRect);
     canvas.drawRect(bgRect, bgPaint);
 
-    // Apply screen shake
     canvas.save();
     if (engine.shakeIntensity > 0.2) {
       final dx = (_shakeRng.nextDouble() * 2 - 1) * engine.shakeIntensity * scale;
@@ -41,13 +46,21 @@ class GamePainter extends CustomPainter {
       canvas.translate(dx, dy);
     }
 
-    // 2. Parallax stars & subtle grid
+    // 2. Parallax stars & grid
     _drawBackgroundGridAndStars(canvas, size, scale, logicalH);
 
-    // 3. Side energy walls
+    // 3. Record line
+    if (engine.state != GameState.menu && engine.bestHeight > 50) {
+      final ry = toScreenY(engine.bestHeight);
+      if (ry > -30 && ry < size.height + 30) {
+        _drawRecordLine(canvas, size, scale, ry);
+      }
+    }
+
+    // 4. Side energy walls
     _drawWalls(canvas, size, scale);
 
-    // 4. Shockwaves
+    // 5. Shockwaves
     for (final sw in engine.shockwaves) {
       final alpha = (sw.life / sw.maxLife).clamp(0.0, 1.0);
       final p = Paint()
@@ -61,14 +74,14 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 5. Nodes
+    // 6. Nodes
     for (final node in engine.nodes) {
       final sy = toScreenY(node.y);
-      if (sy < -120 || sy > size.height + 120) continue;
+      if (sy < -140 || sy > size.height + 140) continue;
       _drawNode(canvas, node, toScreenX(node.x), sy, scale);
     }
 
-    // 6. Energy Shards
+    // 7. Shards
     for (final sh in engine.shards) {
       if (sh.collected) continue;
       final sy = toScreenY(sh.y);
@@ -76,18 +89,26 @@ class GamePainter extends CustomPainter {
       _drawShard(canvas, sh, toScreenX(sh.x), sy, scale);
     }
 
-    // 7. Aiming trajectory preview (when orbiting & playing/menu)
+    // 8. Power-ups
+    for (final pu in engine.powerUps) {
+      if (pu.collected) continue;
+      final sy = toScreenY(pu.y);
+      if (sy < -60 || sy > size.height + 60) continue;
+      _drawPowerUp(canvas, pu, toScreenX(pu.x), sy, scale);
+    }
+
+    // 9. Aiming preview
     if (engine.isOrbiting && engine.state != GameState.gameOver) {
       _drawAimPreview(canvas, scale, toScreenX, toScreenY);
     }
 
-    // 8. Orb Trail & Player Orb
+    // 10. Trail & Orb
     if (engine.state != GameState.gameOver) {
       _drawTrail(canvas, scale, toScreenX, toScreenY);
       _drawOrb(canvas, toScreenX(engine.orbX), toScreenY(engine.orbY), scale);
     }
 
-    // 9. Particles
+    // 11. Particles
     for (final pt in engine.particles) {
       final alpha = (pt.life / pt.maxLife).clamp(0.0, 1.0);
       final p = Paint()..color = pt.color.withValues(alpha: alpha);
@@ -98,12 +119,12 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 10. Rising Plasma Tide
+    // 12. Plasma Tide
     if (engine.state != GameState.menu) {
       _drawPlasmaTide(canvas, size, scale, toScreenY(engine.tideY));
     }
 
-    // 11. Floating Texts
+    // 13. Floating Texts
     for (final ft in engine.floatingTexts) {
       final alpha = (ft.life / ft.maxLife).clamp(0.0, 1.0);
       final tp = TextPainter(
@@ -131,6 +152,29 @@ class GamePainter extends CustomPainter {
     }
 
     canvas.restore();
+  }
+
+  void _drawRecordLine(Canvas canvas, Size size, double scale, double ry) {
+    final p = Paint()
+      ..color = theme.gold.withValues(alpha: 0.55)
+      ..strokeWidth = 1.5 * scale;
+    const dash = 10.0;
+    for (double x = 20 * scale; x < size.width - 20 * scale; x += dash * 2 * scale) {
+      canvas.drawLine(Offset(x, ry), Offset(x + dash * scale, ry), p);
+    }
+    final tp = TextPainter(
+      text: TextSpan(
+        text: 'REKOR: ${engine.bestScore}',
+        style: TextStyle(
+          color: theme.gold.withValues(alpha: 0.85),
+          fontSize: 10 * scale,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 1.2,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset(24 * scale, ry - tp.height - 3 * scale));
   }
 
   void _drawBackgroundGridAndStars(
@@ -194,44 +238,99 @@ class GamePainter extends CustomPainter {
     final isCurrent = node == engine.currentNode && engine.isOrbiting;
     final capR = node.currentCaptureRadius(engine.time) * scale;
     final perfR = node.perfectRadius * scale;
-    final nodeColor = isCurrent
-        ? theme.primary
-        : (node.visited ? theme.primary.withValues(alpha: 0.5) : theme.primary);
 
-    // Outer capture zone fill
+    Color nodeColor = theme.primary;
+    if (node.type == NodeType.boss) {
+      nodeColor = theme.gold;
+    } else if (node.type == NodeType.gravity) {
+      nodeColor = const Color(0xFFA855F7);
+    } else if (node.type == NodeType.reverse) {
+      nodeColor = theme.secondary;
+    } else if (node.type == NodeType.timed) {
+      nodeColor = const Color(0xFFFF8800);
+    }
+
+    // Gravity pull field
+    if (node.type == NodeType.gravity) {
+      final pullR = capR * (2.2 + 0.25 * sin(engine.time * 4));
+      canvas.drawCircle(
+        Offset(sx, sy),
+        pullR,
+        Paint()
+          ..color = nodeColor.withValues(alpha: 0.14)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4 * scale,
+      );
+    }
+
     final fillPaint = Paint()
-      ..color = nodeColor.withValues(alpha: isCurrent ? 0.14 : 0.07);
+      ..color = nodeColor.withValues(alpha: isCurrent ? 0.16 : 0.08);
     canvas.drawCircle(Offset(sx, sy), capR, fillPaint);
 
-    // Outer capture ring
     final ringPaint = Paint()
-      ..color = nodeColor.withValues(alpha: isCurrent ? 0.85 : 0.45)
+      ..color = nodeColor.withValues(alpha: isCurrent ? 0.9 : 0.5)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = (isCurrent ? 2.4 : 1.6) * scale;
+      ..strokeWidth = (isCurrent ? 2.5 : 1.7) * scale;
     canvas.drawCircle(Offset(sx, sy), capR, ringPaint);
 
-    // Orbit track dashed/faint ring
-    final orbitPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.14)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0 * scale;
-    canvas.drawCircle(Offset(sx, sy), node.orbitRadius * scale, orbitPaint);
+    // Timed countdown arc
+    if (node.type == NodeType.timed && isCurrent) {
+      final frac = (node.timedLeft / node.timedMax).clamp(0.0, 1.0);
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset(sx, sy), radius: capR - 4 * scale),
+        -pi / 2,
+        2 * pi * frac,
+        false,
+        Paint()
+          ..color = const Color(0xFFFF5500)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.5 * scale
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // Orbit track ring
+    canvas.drawCircle(
+      Offset(sx, sy),
+      node.orbitRadius * scale,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.14)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0 * scale,
+    );
 
     // Perfect bullseye core
-    final coreGlow = Paint()
-      ..color = (node.index % 10 == 0 ? theme.gold : theme.primary).withValues(alpha: 0.35)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 * scale);
-    canvas.drawCircle(Offset(sx, sy), perfR * 0.85, coreGlow);
+    final coreColor = (node.index % 10 == 0 || node.type == NodeType.boss)
+        ? theme.gold
+        : nodeColor;
+    canvas.drawCircle(
+      Offset(sx, sy),
+      perfR * 0.85,
+      Paint()
+        ..color = coreColor.withValues(alpha: 0.35)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 * scale),
+    );
+    canvas.drawCircle(Offset(sx, sy), 5.0 * scale, Paint()..color = coreColor);
+    canvas.drawCircle(
+      Offset(sx, sy),
+      perfR,
+      Paint()
+        ..color = coreColor.withValues(alpha: 0.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2 * scale,
+    );
 
-    final corePaint = Paint()
-      ..color = node.index % 10 == 0 ? theme.gold : theme.primary;
-    canvas.drawCircle(Offset(sx, sy), 5.0 * scale, corePaint);
-
-    final perfRing = Paint()
-      ..color = (node.index % 10 == 0 ? theme.gold : theme.primary).withValues(alpha: 0.55)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2 * scale;
-    canvas.drawCircle(Offset(sx, sy), perfR, perfRing);
+    // Reverse indicator inner arcs
+    if (node.type == NodeType.reverse) {
+      final spin = -engine.time * 2.5;
+      final rRect = Rect.fromCircle(center: Offset(sx, sy), radius: perfR * 0.58);
+      final rp = Paint()
+        ..color = theme.secondary
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0 * scale;
+      canvas.drawArc(rRect, spin, 1.2, false, rp);
+      canvas.drawArc(rRect, spin + pi, 1.2, false, rp);
+    }
 
     // Hazard shield arcs
     if (node.shieldStarts.isNotEmpty && !node.smashed) {
@@ -273,13 +372,77 @@ class GamePainter extends CustomPainter {
       ..lineTo(sx - r * 0.72, sy + bob)
       ..close();
 
-    final glow = Paint()
-      ..color = theme.gold.withValues(alpha: 0.55)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6 * scale);
-    final fill = Paint()..color = theme.gold;
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = theme.gold.withValues(alpha: 0.55)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6 * scale),
+    );
+    canvas.drawPath(path, Paint()..color = theme.gold);
+  }
 
-    canvas.drawPath(path, glow);
-    canvas.drawPath(path, fill);
+  void _drawPowerUp(
+    Canvas canvas,
+    PowerUpItem pu,
+    double sx,
+    double sy,
+    double scale,
+  ) {
+    final bob = sin(engine.time * 3.5 + pu.phase) * 3.5 * scale;
+    final r = 12.0 * scale;
+    Color col;
+    String sym;
+    switch (pu.type) {
+      case PowerUpType.magnet:
+        col = theme.gold;
+        sym = 'M';
+        break;
+      case PowerUpType.shield:
+        col = theme.primary;
+        sym = 'K';
+        break;
+      case PowerUpType.slowMo:
+        col = theme.secondary;
+        sym = 'Z';
+        break;
+    }
+
+    canvas.drawCircle(
+      Offset(sx, sy + bob),
+      r * 1.25,
+      Paint()
+        ..color = col.withValues(alpha: 0.35)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 * scale),
+    );
+    canvas.drawCircle(
+      Offset(sx, sy + bob),
+      r,
+      Paint()..color = col.withValues(alpha: 0.25),
+    );
+    canvas.drawCircle(
+      Offset(sx, sy + bob),
+      r,
+      Paint()
+        ..color = col
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0 * scale,
+    );
+
+    final tp = TextPainter(
+      text: TextSpan(
+        text: sym,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 11 * scale,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(
+      canvas,
+      Offset(sx - tp.width / 2, sy + bob - tp.height / 2),
+    );
   }
 
   void _drawAimPreview(
@@ -304,7 +467,8 @@ class GamePainter extends CustomPainter {
       if (px - engine.orbRadius < GameEngine.wallMargin) {
         px = GameEngine.wallMargin + engine.orbRadius;
         vx = vx.abs();
-      } else if (px + engine.orbRadius > GameEngine.logicalWidth - GameEngine.wallMargin) {
+      } else if (px + engine.orbRadius >
+          GameEngine.logicalWidth - GameEngine.wallMargin) {
         px = GameEngine.logicalWidth - GameEngine.wallMargin - engine.orbRadius;
         vx = -vx.abs();
       }
@@ -326,35 +490,102 @@ class GamePainter extends CustomPainter {
   ) {
     if (engine.trail.length < 2) return;
     final maxL = engine.isFever ? 0.55 : 0.36;
-    final trailColor = engine.isFever ? theme.gold : theme.primary;
+    final style = trailStyles[
+            engine.profile.selectedTrailIdx.clamp(0, trailStyles.length - 1)]
+        .type;
 
     for (int i = 0; i < engine.trail.length; i++) {
       final tp = engine.trail[i];
       final t = (tp.life / maxL).clamp(0.0, 1.0);
       final r = engine.orbRadius * 0.82 * t * scale;
       if (r <= 0.3) continue;
-      canvas.drawCircle(
-        Offset(toScreenX(tp.x), toScreenY(tp.y)),
-        r,
-        Paint()..color = trailColor.withValues(alpha: t * 0.45),
-      );
+
+      Color c = engine.isFever ? theme.gold : theme.primary;
+      if (style == TrailStyleType.rainbow) {
+        c = HSVColor.fromAHSV(1.0, (i * 18.0 + engine.time * 240) % 360, 0.9, 1.0)
+            .toColor();
+      } else if (style == TrailStyleType.lightning) {
+        c = i.isEven ? theme.primary : Colors.white;
+      }
+
+      final sx = toScreenX(tp.x);
+      final sy = toScreenY(tp.y);
+      if (style == TrailStyleType.pixel) {
+        canvas.drawRect(
+          Rect.fromCenter(center: Offset(sx, sy), width: r * 1.8, height: r * 1.8),
+          Paint()..color = c.withValues(alpha: t * 0.55),
+        );
+      } else {
+        canvas.drawCircle(
+          Offset(sx, sy),
+          r,
+          Paint()..color = c.withValues(alpha: t * 0.48),
+        );
+      }
     }
   }
 
   void _drawOrb(Canvas canvas, double sx, double sy, double scale) {
     final r = engine.orbRadius * scale;
     final orbColor = engine.isFever ? theme.gold : theme.primary;
+    final skin = orbSkins[
+            engine.profile.selectedSkinIdx.clamp(0, orbSkins.length - 1)]
+        .type;
 
-    final outerGlow = Paint()
-      ..color = orbColor.withValues(alpha: 0.65)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 12 * scale);
-    canvas.drawCircle(Offset(sx, sy), r * 1.65, outerGlow);
+    // Shield bubble
+    if (engine.hasShield) {
+      canvas.drawCircle(
+        Offset(sx, sy),
+        r * 1.8,
+        Paint()
+          ..color = theme.primary.withValues(alpha: 0.25)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2 * scale,
+      );
+    }
 
-    final body = Paint()..color = orbColor;
-    canvas.drawCircle(Offset(sx, sy), r, body);
+    // Outer glow
+    canvas.drawCircle(
+      Offset(sx, sy),
+      r * 1.65,
+      Paint()
+        ..color = orbColor.withValues(alpha: 0.65)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 12 * scale),
+    );
 
-    final core = Paint()..color = Colors.white;
-    canvas.drawCircle(Offset(sx, sy), r * 0.52, core);
+    if (skin == OrbSkinType.diamond) {
+      final path = Path()
+        ..moveTo(sx, sy - r * 1.2)
+        ..lineTo(sx + r * 1.05, sy)
+        ..lineTo(sx, sy + r * 1.2)
+        ..lineTo(sx - r * 1.05, sy)
+        ..close();
+      canvas.drawPath(path, Paint()..color = orbColor);
+      canvas.drawCircle(Offset(sx, sy), r * 0.42, Paint()..color = Colors.white);
+    } else if (skin == OrbSkinType.star) {
+      final path = Path();
+      for (int i = 0; i < 8; i++) {
+        final rad = i.isEven ? r * 1.3 : r * 0.55;
+        final a = i * pi / 4 + engine.time * 3.0;
+        final px = sx + cos(a) * rad;
+        final py = sy + sin(a) * rad;
+        if (i == 0) {
+          path.moveTo(px, py);
+        } else {
+          path.lineTo(px, py);
+        }
+      }
+      path.close();
+      canvas.drawPath(path, Paint()..color = orbColor);
+      canvas.drawCircle(Offset(sx, sy), r * 0.42, Paint()..color = Colors.white);
+    } else if (skin == OrbSkinType.nova) {
+      canvas.drawCircle(Offset(sx, sy), r * 1.05, Paint()..color = theme.secondary);
+      canvas.drawCircle(Offset(sx, sy), r * 0.72, Paint()..color = orbColor);
+      canvas.drawCircle(Offset(sx, sy), r * 0.42, Paint()..color = Colors.white);
+    } else {
+      canvas.drawCircle(Offset(sx, sy), r, Paint()..color = orbColor);
+      canvas.drawCircle(Offset(sx, sy), r * 0.52, Paint()..color = Colors.white);
+    }
   }
 
   void _drawPlasmaTide(

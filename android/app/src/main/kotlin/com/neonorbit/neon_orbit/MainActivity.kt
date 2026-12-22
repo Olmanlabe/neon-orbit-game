@@ -9,17 +9,28 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.neonorbit/native"
-    private val audioExecutor = Executors.newFixedThreadPool(3)
+    private val audioExecutor = Executors.newFixedThreadPool(4)
     private val sampleRate = 22050
+
+    private val musicPlaying = AtomicBoolean(false)
+    private val musicIntensity = AtomicInteger(0) // 0=normal, 1=fever
+    private var musicThread: Thread? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        stopMusicLoop()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -51,15 +62,108 @@ class MainActivity : FlutterActivity() {
                         prefs.edit().putBoolean(key, value).apply()
                         result.success(true)
                     }
+                    "getString" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        val def = call.argument<String>("default") ?: ""
+                        result.success(prefs.getString(key, def) ?: def)
+                    }
+                    "setString" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        val value = call.argument<String>("value") ?: ""
+                        prefs.edit().putString(key, value).apply()
+                        result.success(true)
+                    }
                     "playSound" -> {
                         val type = call.argument<String>("type") ?: "launch"
                         val combo = call.argument<Int>("combo") ?: 1
                         playSynthSound(type, combo)
                         result.success(null)
                     }
+                    "startMusic" -> {
+                        startMusicLoop()
+                        result.success(null)
+                    }
+                    "stopMusic" -> {
+                        stopMusicLoop()
+                        result.success(null)
+                    }
+                    "setMusicIntensity" -> {
+                        val level = call.argument<Int>("level") ?: 0
+                        musicIntensity.set(level)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun startMusicLoop() {
+        if (musicPlaying.getAndSet(true)) return
+        musicThread = Thread {
+            val bufferSamples = sampleRate / 4 // 250ms per beat step (120 BPM 8th notes)
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(bufferSamples * 4)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+
+            val bassNotes = doubleArrayOf(
+                65.41, 65.41, 77.78, 65.41,
+                87.31, 87.31, 98.00, 77.78
+            )
+            var step = 0
+            try {
+                track.play()
+                val buf = ShortArray(bufferSamples)
+                while (musicPlaying.get()) {
+                    val freq = bassNotes[step % bassNotes.size]
+                    val fever = musicIntensity.get() > 0
+                    val vol = if (fever) 0.11 else 0.075
+                    for (i in 0 until bufferSamples) {
+                        val t = i.toDouble() / sampleRate
+                        val progress = i.toDouble() / bufferSamples
+                        val env = exp(-progress * 3.8)
+                        var s = sin(2.0 * PI * freq * t) * 0.75 +
+                                sin(2.0 * PI * freq * 2.0 * t) * 0.25
+                        if (fever) {
+                            s += sin(2.0 * PI * freq * 4.0 * t) * 0.15
+                        }
+                        buf[i] = (s * env * vol * Short.MAX_VALUE)
+                            .toInt()
+                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                            .toShort()
+                    }
+                    track.write(buf, 0, buf.size)
+                    step++
+                }
+            } catch (_: Throwable) {
+            } finally {
+                try {
+                    track.stop()
+                    track.release()
+                } catch (_: Throwable) {}
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun stopMusicLoop() {
+        musicPlaying.set(false)
+        musicThread = null
     }
 
     private fun playSynthSound(type: String, combo: Int) {
@@ -78,6 +182,10 @@ class MainActivity : FlutterActivity() {
                         generateChime(freq, freq * 1.5, 0.14, 0.30)
                     }
                     "shard" -> generateSweep(1200.0, 1850.0, 0.06, 0.22)
+                    "powerup" -> generateArpeggio(doubleArrayOf(523.25, 783.99, 1046.50), 0.18, 0.30)
+                    "shield_save" -> generateSweep(700.0, 280.0, 0.14, 0.32)
+                    "revive" -> generateArpeggio(doubleArrayOf(440.0, 554.37, 659.25, 880.0), 0.28, 0.32)
+                    "mission" -> generateArpeggio(doubleArrayOf(659.25, 880.0, 1318.51), 0.25, 0.30)
                     "fever" -> generateArpeggio(doubleArrayOf(523.25, 659.25, 783.99, 1046.50), 0.24, 0.32)
                     "smash" -> generateSweep(380.0, 95.0, 0.11, 0.32)
                     "unlock" -> generateArpeggio(doubleArrayOf(587.33, 783.99, 1174.66), 0.22, 0.28)
@@ -86,7 +194,6 @@ class MainActivity : FlutterActivity() {
                 }
                 playPcm(samples)
             } catch (_: Throwable) {
-                // Ignore audio errors on constrained devices
             }
         }
     }

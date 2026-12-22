@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'game_engine.dart';
 import 'game_painter.dart';
 import 'native_bridge.dart';
+import 'skins_missions.dart';
 import 'themes.dart';
 
 Future<void> main() async {
@@ -38,7 +39,7 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final GameEngine _engine;
   late final Ticker _ticker;
   Duration? _lastElapsed;
@@ -50,6 +51,7 @@ class _GameScreenState extends State<GameScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _engine = GameEngine();
     _engine.onStateChanged = () {
       if (mounted) setState(() {});
@@ -58,14 +60,26 @@ class _GameScreenState extends State<GameScreen>
     _ticker = createTicker(_onTick)..start();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      NativeBridge.stopMusic();
+    } else if (_engine.state == GameState.playing && !_muted) {
+      NativeBridge.startMusic();
+    }
+  }
+
   Future<void> _loadPrefs() async {
     final best = await NativeBridge.getInt('best_score');
+    final bestH = await NativeBridge.getInt('best_height');
     final shards = await NativeBridge.getInt('total_shards');
     final themeIdx = await NativeBridge.getInt('theme_idx');
     final muted = await NativeBridge.getBool('muted');
+    await _engine.profile.load();
     if (!mounted) return;
     setState(() {
       _engine.bestScore = best;
+      _engine.bestHeight = bestH.toDouble();
       _engine.totalShards = shards;
       _selectedThemeIdx = themeIdx.clamp(0, gameThemes.length - 1);
       _muted = muted;
@@ -89,7 +103,14 @@ class _GameScreenState extends State<GameScreen>
       _muted = !_muted;
       NativeBridge.muted = _muted;
       NativeBridge.setBool('muted', _muted);
-      if (!_muted) NativeBridge.playSound('shard');
+      if (_muted) {
+        NativeBridge.stopMusic();
+      } else {
+        NativeBridge.playSound('shard');
+        if (_engine.state == GameState.playing) {
+          NativeBridge.startMusic();
+        }
+      }
     });
   }
 
@@ -109,6 +130,8 @@ class _GameScreenState extends State<GameScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    NativeBridge.stopMusic();
     _ticker.dispose();
     super.dispose();
   }
@@ -130,6 +153,7 @@ class _GameScreenState extends State<GameScreen>
               child: Column(
                 children: [
                   _buildTopHud(),
+                  if (_engine.state == GameState.playing) _buildActivePowerUps(),
                   Expanded(
                     child: _engine.state == GameState.menu
                         ? _buildMenuOverlay()
@@ -146,13 +170,56 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  Widget _buildActivePowerUps() {
+    final badges = <Widget>[];
+    if (_engine.hasShield) {
+      badges.add(_powerBadge('KALKAN', _theme.primary));
+    }
+    if (_engine.magnetTimeLeft > 0) {
+      badges.add(_powerBadge(
+          'MIKNATIS ${_engine.magnetTimeLeft.ceil()}s', _theme.gold));
+    }
+    if (_engine.slowMoTimeLeft > 0) {
+      badges.add(_powerBadge(
+          'AĞIR ÇEKİM ${_engine.slowMoTimeLeft.ceil()}s', _theme.secondary));
+    }
+    if (badges.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(
+        spacing: 8,
+        alignment: WrapAlignment.center,
+        children: badges,
+      ),
+    );
+  }
+
+  Widget _powerBadge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
+
   Widget _buildTopHud() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Best & Shards
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -184,7 +251,6 @@ class _GameScreenState extends State<GameScreen>
               ],
             ),
           ),
-          // Score + Fever bar
           if (_engine.state != GameState.menu)
             Column(
               children: [
@@ -245,7 +311,6 @@ class _GameScreenState extends State<GameScreen>
             )
           else
             const Spacer(),
-          // Mute button
           Expanded(
             child: Align(
               alignment: Alignment.topRight,
@@ -275,17 +340,20 @@ class _GameScreenState extends State<GameScreen>
   }
 
   Widget _buildMenuOverlay() {
+    final m = _engine.profile.currentMission;
+    final prog = _engine.profile.missionProgress.clamp(0, m.target);
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
       child: Column(
         children: [
-          const SizedBox(height: 24),
+          const SizedBox(height: 14),
           Text(
             'NEON ORBIT',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white,
-              fontSize: 42,
+              fontSize: 40,
               fontWeight: FontWeight.w900,
               letterSpacing: 3.0,
               shadows: [
@@ -294,46 +362,79 @@ class _GameScreenState extends State<GameScreen>
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             'TEK DOKUNUŞLA YÜKSEL',
             style: TextStyle(
               color: _theme.primary,
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w800,
               letterSpacing: 3.2,
             ),
           ),
-          const Spacer(),
+          const SizedBox(height: 14),
+          // Active Mission Card
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _theme.primary.withValues(alpha: 0.3)),
+              color: Colors.black.withValues(alpha: 0.48),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _theme.gold.withValues(alpha: 0.4)),
             ),
-            child: Text(
-              'Doğru anda dokun ve bir sonraki yörüngeye fırlat!\nMerkeze inerek Kombo & Aşırı Yük biriktir.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.85),
-                fontSize: 13,
-                height: 1.45,
-              ),
+            child: Row(
+              children: [
+                Icon(Icons.bolt_rounded, color: _theme.gold, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'GÖREV: ${m.title}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: (prog / m.target).clamp(0.0, 1.0),
+                          minHeight: 4,
+                          backgroundColor: Colors.white12,
+                          valueColor: AlwaysStoppedAnimation(_theme.gold),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '$prog/${m.target}\n+${m.rewardShards}♦',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: _theme.gold,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 22),
+          const Spacer(),
           // Play button
           GestureDetector(
             onTap: () => _engine.startGame(),
             child: Container(
               width: 210,
-              height: 58,
+              height: 56,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [_theme.primary, _theme.secondary],
                 ),
-                borderRadius: BorderRadius.circular(30),
+                borderRadius: BorderRadius.circular(28),
                 boxShadow: [
                   BoxShadow(
                     color: _theme.primary.withValues(alpha: 0.55),
@@ -354,7 +455,27 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
           ),
-          const SizedBox(height: 26),
+          const SizedBox(height: 14),
+          // Shop & Stats buttons
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _menuPillButton(
+                Icons.auto_awesome_rounded,
+                'MAĞAZA',
+                _theme.primary,
+                _openShopSheet,
+              ),
+              const SizedBox(width: 12),
+              _menuPillButton(
+                Icons.leaderboard_rounded,
+                'İSTATİSTİK',
+                _theme.gold,
+                _openStatsSheet,
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
           Text(
             'TEMALAR',
             style: TextStyle(
@@ -364,10 +485,45 @@ class _GameScreenState extends State<GameScreen>
               letterSpacing: 2.0,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           _buildThemeSelector(),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
         ],
+      ),
+    );
+  }
+
+  Widget _menuPillButton(
+    IconData icon,
+    String label,
+    Color color,
+    VoidCallback onTap,
+  ) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: color.withValues(alpha: 0.55)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 16),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.0,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -397,8 +553,8 @@ class _GameScreenState extends State<GameScreen>
               alignment: Alignment.center,
               children: [
                 Container(
-                  width: 38,
-                  height: 38,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: LinearGradient(
@@ -410,8 +566,8 @@ class _GameScreenState extends State<GameScreen>
                 ),
                 if (!unlocked)
                   Container(
-                    width: 38,
-                    height: 38,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: Colors.black.withValues(alpha: 0.68),
@@ -419,7 +575,7 @@ class _GameScreenState extends State<GameScreen>
                     child: const Icon(
                       Icons.lock_rounded,
                       color: Colors.white70,
-                      size: 16,
+                      size: 15,
                     ),
                   ),
               ],
@@ -433,10 +589,10 @@ class _GameScreenState extends State<GameScreen>
   Widget _buildGameOverOverlay() {
     return Center(
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 28),
-        padding: const EdgeInsets.all(24),
+        margin: const EdgeInsets.symmetric(horizontal: 26),
+        padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(
-          color: _theme.bgBottom.withValues(alpha: 0.92),
+          color: _theme.bgBottom.withValues(alpha: 0.94),
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
             color: (_engine.isNewBest ? _theme.gold : _theme.danger)
@@ -478,12 +634,12 @@ class _GameScreenState extends State<GameScreen>
               'OYUN BİTTİ',
               style: TextStyle(
                 color: Colors.white,
-                fontSize: 28,
+                fontSize: 26,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 2.0,
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
@@ -492,7 +648,7 @@ class _GameScreenState extends State<GameScreen>
                 _statCol('MAKS KOMBO', 'x${_engine.maxCombo}', _theme.secondary),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Text(
               '+${_engine.runShards} Kristal Toplandı',
               style: TextStyle(
@@ -501,7 +657,32 @@ class _GameScreenState extends State<GameScreen>
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 18),
+            if (_engine.canRevive()) ...[
+              GestureDetector(
+                onTap: () => _engine.revive(_theme),
+                child: Container(
+                  width: double.infinity,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: _theme.gold.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(23),
+                    border: Border.all(color: _theme.gold, width: 1.5),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '10 ♦ İLE DEVAM ET',
+                    style: TextStyle(
+                      color: _theme.gold,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.4,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             GestureDetector(
               onTap: () {
                 if (_engine.gameOverCooldown <= 0) {
@@ -510,12 +691,12 @@ class _GameScreenState extends State<GameScreen>
               },
               child: Container(
                 width: double.infinity,
-                height: 52,
+                height: 50,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [_theme.primary, _theme.secondary],
                   ),
-                  borderRadius: BorderRadius.circular(26),
+                  borderRadius: BorderRadius.circular(25),
                   boxShadow: [
                     BoxShadow(
                       color: _theme.primary.withValues(alpha: 0.45),
@@ -535,7 +716,7 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             GestureDetector(
               onTap: () {
                 setState(() {
@@ -545,7 +726,7 @@ class _GameScreenState extends State<GameScreen>
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 14),
                 child: Text(
-                  'ANA MENÜ & TEMALAR',
+                  'ANA MENÜ & MAĞAZA',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.68),
                     fontSize: 12,
@@ -583,6 +764,290 @@ class _GameScreenState extends State<GameScreen>
           ),
         ),
       ],
+    );
+  }
+
+  void _openShopSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: _theme.bgBottom,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final p = _engine.profile;
+            return Padding(
+              padding: const EdgeInsets.all(20),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'MAĞAZA & GÖRÜNÜM',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.4,
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            Icon(Icons.diamond, color: _theme.gold, size: 18),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${_engine.totalShards}',
+                              style: TextStyle(
+                                color: _theme.gold,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'KÜRE ŞEKİLLERİ',
+                      style: TextStyle(
+                        color: _theme.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ...List.generate(orbSkins.length, (i) {
+                      final s = orbSkins[i];
+                      final unlocked = p.unlockedSkins.contains(i);
+                      final selected = p.selectedSkinIdx == i;
+                      return _shopTile(
+                        title: s.name,
+                        cost: s.cost,
+                        unlocked: unlocked,
+                        selected: selected,
+                        onTap: () async {
+                          if (unlocked) {
+                            p.selectedSkinIdx = i;
+                            await NativeBridge.setInt('selected_skin', i);
+                            NativeBridge.playSound('shard');
+                          } else if (_engine.totalShards >= s.cost) {
+                            _engine.totalShards -= s.cost;
+                            await NativeBridge.setInt(
+                                'total_shards', _engine.totalShards);
+                            await p.saveUnlockSkin(i);
+                            p.selectedSkinIdx = i;
+                            await NativeBridge.setInt('selected_skin', i);
+                            NativeBridge.playSound('unlock');
+                          }
+                          setSheetState(() {});
+                          if (mounted) setState(() {});
+                        },
+                      );
+                    }),
+                    const SizedBox(height: 14),
+                    Text(
+                      'KUYRUK EFEKTLERİ',
+                      style: TextStyle(
+                        color: _theme.secondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ...List.generate(trailStyles.length, (i) {
+                      final t = trailStyles[i];
+                      final unlocked = p.unlockedTrails.contains(i);
+                      final selected = p.selectedTrailIdx == i;
+                      return _shopTile(
+                        title: t.name,
+                        cost: t.cost,
+                        unlocked: unlocked,
+                        selected: selected,
+                        onTap: () async {
+                          if (unlocked) {
+                            p.selectedTrailIdx = i;
+                            await NativeBridge.setInt('selected_trail', i);
+                            NativeBridge.playSound('shard');
+                          } else if (_engine.totalShards >= t.cost) {
+                            _engine.totalShards -= t.cost;
+                            await NativeBridge.setInt(
+                                'total_shards', _engine.totalShards);
+                            await p.saveUnlockTrail(i);
+                            p.selectedTrailIdx = i;
+                            await NativeBridge.setInt('selected_trail', i);
+                            NativeBridge.playSound('unlock');
+                          }
+                          setSheetState(() {});
+                          if (mounted) setState(() {});
+                        },
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _shopTile({
+    required String title,
+    required int cost,
+    required bool unlocked,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final canAfford = _engine.totalShards >= cost;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: selected
+              ? _theme.primary.withValues(alpha: 0.16)
+              : Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected
+                ? _theme.primary
+                : Colors.white.withValues(alpha: 0.12),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (selected)
+              Text(
+                'SEÇİLİ',
+                style: TextStyle(
+                  color: _theme.primary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                ),
+              )
+            else if (unlocked)
+              const Text(
+                'KULLAN',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              )
+            else
+              Text(
+                '$cost ♦',
+                style: TextStyle(
+                  color: canAfford ? _theme.gold : Colors.white38,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openStatsSheet() {
+    final p = _engine.profile;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: _theme.bgBottom,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'İSTATİSTİKLER & EN İYİ 5',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _statRow('Toplam Oyun', '${p.totalGames}'),
+                _statRow('Toplam Fırlatma', '${p.totalLaunches}'),
+                _statRow('En Uzun Kombo', 'x${p.allTimeMaxCombo}'),
+                _statRow('Kırılan Lazer Kalkanı', '${p.totalShieldsSmashed}'),
+                _statRow('Kıl Payı / Son Anda', '${p.totalCloseCalls}'),
+                const SizedBox(height: 14),
+                Text(
+                  'EN YÜKSEK 5 SKOR',
+                  style: TextStyle(
+                    color: _theme.gold,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (p.topScores.isEmpty)
+                  const Text(
+                    'Henüz kayıtlı tur yok.',
+                    style: TextStyle(color: Colors.white54, fontSize: 13),
+                  )
+                else
+                  ...List.generate(p.topScores.length, (i) {
+                    return _statRow('#${i + 1}', '${p.topScores[i]} Puan');
+                  }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _statRow(String label, String val) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 13),
+          ),
+          Text(
+            val,
+            style: TextStyle(
+              color: _theme.primary,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

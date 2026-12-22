@@ -1,0 +1,200 @@
+import 'native_bridge.dart';
+
+enum OrbSkinType { classic, star, diamond, nova }
+
+enum TrailStyleType { classic, lightning, pixel, rainbow }
+
+class OrbSkin {
+  final OrbSkinType type;
+  final String name;
+  final int cost;
+
+  const OrbSkin({
+    required this.type,
+    required this.name,
+    required this.cost,
+  });
+}
+
+class TrailStyle {
+  final TrailStyleType type;
+  final String name;
+  final int cost;
+
+  const TrailStyle({
+    required this.type,
+    required this.name,
+    required this.cost,
+  });
+}
+
+const List<OrbSkin> orbSkins = [
+  OrbSkin(type: OrbSkinType.classic, name: 'Klasik Küre', cost: 0),
+  OrbSkin(type: OrbSkinType.star, name: 'Yıldız Çekirdek', cost: 15),
+  OrbSkin(type: OrbSkinType.diamond, name: 'Kristal Prizma', cost: 35),
+  OrbSkin(type: OrbSkinType.nova, name: 'Süper Nova', cost: 60),
+];
+
+const List<TrailStyle> trailStyles = [
+  TrailStyle(type: TrailStyleType.classic, name: 'Neon İz', cost: 0),
+  TrailStyle(type: TrailStyleType.lightning, name: 'Yıldırım', cost: 20),
+  TrailStyle(type: TrailStyleType.pixel, name: 'Piksel Akışı', cost: 45),
+  TrailStyle(type: TrailStyleType.rainbow, name: 'Gökkuşağı', cost: 75),
+];
+
+enum MissionKind {
+  perfectStreak,
+  wallBounceLand,
+  smashShield,
+  reachScore,
+  collectShards,
+  nearMiss,
+}
+
+class GameMission {
+  final String id;
+  final MissionKind kind;
+  final String title;
+  final int target;
+  final int rewardShards;
+
+  const GameMission({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.target,
+    required this.rewardShards,
+  });
+}
+
+const List<GameMission> missionPool = [
+  GameMission(
+    id: 'm_perfect_3',
+    kind: MissionKind.perfectStreak,
+    title: 'Tek turda 3x Mükemmel kombo yap',
+    target: 3,
+    rewardShards: 15,
+  ),
+  GameMission(
+    id: 'm_wall_2',
+    kind: MissionKind.wallBounceLand,
+    title: 'Duvar sekmesiyle 2 kez düğüme in',
+    target: 2,
+    rewardShards: 12,
+  ),
+  GameMission(
+    id: 'm_shards_10',
+    kind: MissionKind.collectShards,
+    title: 'Toplam 10 Kristal topla',
+    target: 10,
+    rewardShards: 15,
+  ),
+  GameMission(
+    id: 'm_score_500',
+    kind: MissionKind.reachScore,
+    title: 'Tek turda 500 puana ulaş',
+    target: 500,
+    rewardShards: 20,
+  ),
+  GameMission(
+    id: 'm_smash_2',
+    kind: MissionKind.smashShield,
+    title: 'Aşırı Yük ile 2 lazer kalkanı kır',
+    target: 2,
+    rewardShards: 22,
+  ),
+  GameMission(
+    id: 'm_nearmiss_3',
+    kind: MissionKind.nearMiss,
+    title: '3 kez Kıl Payı / Son Anda bonusu al',
+    target: 3,
+    rewardShards: 18,
+  ),
+];
+
+class PersistentProfile {
+  Set<int> unlockedSkins = {0};
+  Set<int> unlockedTrails = {0};
+  int selectedSkinIdx = 0;
+  int selectedTrailIdx = 0;
+
+  int totalGames = 0;
+  int totalLaunches = 0;
+  int totalShieldsSmashed = 0;
+  int totalCloseCalls = 0;
+  int allTimeMaxCombo = 0;
+  List<int> topScores = [];
+
+  int missionIndex = 0;
+  int missionProgress = 0;
+
+  GameMission get currentMission => missionPool[missionIndex % missionPool.length];
+
+  Future<void> load() async {
+    selectedSkinIdx = await NativeBridge.getInt('selected_skin');
+    selectedTrailIdx = await NativeBridge.getInt('selected_trail');
+    totalGames = await NativeBridge.getInt('stat_games');
+    totalLaunches = await NativeBridge.getInt('stat_launches');
+    totalShieldsSmashed = await NativeBridge.getInt('stat_smashed');
+    totalCloseCalls = await NativeBridge.getInt('stat_close');
+    allTimeMaxCombo = await NativeBridge.getInt('stat_max_combo');
+    missionIndex = await NativeBridge.getInt('mission_idx');
+    missionProgress = await NativeBridge.getInt('mission_prog');
+
+    final skinsStr = await NativeBridge.getString('unlocked_skins', defaultValue: '0');
+    unlockedSkins = skinsStr
+        .split(',')
+        .where((e) => e.isNotEmpty)
+        .map((e) => int.tryParse(e) ?? 0)
+        .toSet()
+      ..add(0);
+
+    final trailsStr = await NativeBridge.getString('unlocked_trails', defaultValue: '0');
+    unlockedTrails = trailsStr
+        .split(',')
+        .where((e) => e.isNotEmpty)
+        .map((e) => int.tryParse(e) ?? 0)
+        .toSet()
+      ..add(0);
+
+    final topStr = await NativeBridge.getString('top_scores', defaultValue: '');
+    topScores = topStr
+        .split(',')
+        .where((e) => e.isNotEmpty)
+        .map((e) => int.tryParse(e) ?? 0)
+        .toList();
+  }
+
+  Future<void> saveUnlockSkin(int idx) async {
+    unlockedSkins.add(idx);
+    await NativeBridge.setString('unlocked_skins', unlockedSkins.join(','));
+  }
+
+  Future<void> saveUnlockTrail(int idx) async {
+    unlockedTrails.add(idx);
+    await NativeBridge.setString('unlocked_trails', unlockedTrails.join(','));
+  }
+
+  Future<void> saveStats() async {
+    await NativeBridge.setInt('stat_games', totalGames);
+    await NativeBridge.setInt('stat_launches', totalLaunches);
+    await NativeBridge.setInt('stat_smashed', totalShieldsSmashed);
+    await NativeBridge.setInt('stat_close', totalCloseCalls);
+    await NativeBridge.setInt('stat_max_combo', allTimeMaxCombo);
+    await NativeBridge.setString('top_scores', topScores.join(','));
+  }
+
+  Future<void> saveMission() async {
+    await NativeBridge.setInt('mission_idx', missionIndex);
+    await NativeBridge.setInt('mission_prog', missionProgress);
+  }
+
+  void recordScore(int score) {
+    if (score <= 0) return;
+    topScores.add(score);
+    topScores.sort((a, b) => b.compareTo(a));
+    if (topScores.length > 5) {
+      topScores = topScores.sublist(0, 5);
+    }
+  }
+}
