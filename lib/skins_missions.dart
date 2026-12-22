@@ -30,16 +30,16 @@ class TrailStyle {
 
 const List<OrbSkin> orbSkins = [
   OrbSkin(type: OrbSkinType.classic, name: 'Klasik Küre', cost: 0),
-  OrbSkin(type: OrbSkinType.star, name: 'Yıldız Çekirdek', cost: 15),
-  OrbSkin(type: OrbSkinType.diamond, name: 'Kristal Prizma', cost: 35),
-  OrbSkin(type: OrbSkinType.nova, name: 'Süper Nova', cost: 60),
+  OrbSkin(type: OrbSkinType.star, name: 'Yıldız Çekirdek', cost: 85),
+  OrbSkin(type: OrbSkinType.diamond, name: 'Kristal Prizma', cost: 200),
+  OrbSkin(type: OrbSkinType.nova, name: 'Süper Nova', cost: 420),
 ];
 
 const List<TrailStyle> trailStyles = [
   TrailStyle(type: TrailStyleType.classic, name: 'Neon İz', cost: 0),
-  TrailStyle(type: TrailStyleType.lightning, name: 'Yıldırım', cost: 20),
-  TrailStyle(type: TrailStyleType.pixel, name: 'Piksel Akışı', cost: 45),
-  TrailStyle(type: TrailStyleType.rainbow, name: 'Gökkuşağı', cost: 75),
+  TrailStyle(type: TrailStyleType.lightning, name: 'Yıldırım', cost: 110),
+  TrailStyle(type: TrailStyleType.pixel, name: 'Piksel Akışı', cost: 260),
+  TrailStyle(type: TrailStyleType.rainbow, name: 'Gökkuşağı', cost: 480),
 ];
 
 enum MissionKind {
@@ -69,50 +69,51 @@ class GameMission {
 
 const List<GameMission> missionPool = [
   GameMission(
-    id: 'm_perfect_3',
+    id: 'm_combo_5',
     kind: MissionKind.perfectStreak,
-    title: 'Tek turda 3x Mükemmel kombo yap',
-    target: 3,
-    rewardShards: 15,
+    title: 'Tek turda 5x Kombo zinciri yap',
+    target: 5,
+    rewardShards: 18,
   ),
   GameMission(
-    id: 'm_wall_2',
+    id: 'm_wall_4',
     kind: MissionKind.wallBounceLand,
-    title: 'Duvar sekmesiyle 2 kez düğüme in',
-    target: 2,
-    rewardShards: 12,
-  ),
-  GameMission(
-    id: 'm_shards_10',
-    kind: MissionKind.collectShards,
-    title: 'Toplam 10 Kristal topla',
-    target: 10,
-    rewardShards: 15,
-  ),
-  GameMission(
-    id: 'm_score_500',
-    kind: MissionKind.reachScore,
-    title: 'Tek turda 500 puana ulaş',
-    target: 500,
+    title: 'Duvar sekmesiyle 4 kez düğüme in',
+    target: 4,
     rewardShards: 20,
   ),
   GameMission(
-    id: 'm_smash_2',
-    kind: MissionKind.smashShield,
-    title: 'Aşırı Yük ile 2 lazer kalkanı kır',
-    target: 2,
+    id: 'm_shards_25',
+    kind: MissionKind.collectShards,
+    title: 'Toplam 25 Kristal topla',
+    target: 25,
     rewardShards: 22,
   ),
   GameMission(
-    id: 'm_nearmiss_3',
+    id: 'm_score_1200',
+    kind: MissionKind.reachScore,
+    title: 'Tek turda 1200 puana ulaş',
+    target: 1200,
+    rewardShards: 30,
+  ),
+  GameMission(
+    id: 'm_smash_4',
+    kind: MissionKind.smashShield,
+    title: 'Aşırı Yük ile 4 lazer kalkanı kır',
+    target: 4,
+    rewardShards: 32,
+  ),
+  GameMission(
+    id: 'm_nearmiss_6',
     kind: MissionKind.nearMiss,
-    title: '3 kez Kıl Payı / Son Anda bonusu al',
-    target: 3,
-    rewardShards: 18,
+    title: '6 kez Kıl Payı / Son Anda bonusu al',
+    target: 6,
+    rewardShards: 28,
   ),
 ];
 
 class PersistentProfile {
+  Set<int> unlockedThemes = {0};
   Set<int> unlockedSkins = {0};
   Set<int> unlockedTrails = {0};
   int selectedSkinIdx = 0;
@@ -141,6 +142,14 @@ class PersistentProfile {
     missionIndex = await NativeBridge.getInt('mission_idx');
     missionProgress = await NativeBridge.getInt('mission_prog');
 
+    final themesStr = await NativeBridge.getString('unlocked_themes', defaultValue: '0');
+    unlockedThemes = themesStr
+        .split(',')
+        .where((e) => e.isNotEmpty)
+        .map((e) => int.tryParse(e) ?? 0)
+        .toSet()
+      ..add(0);
+
     final skinsStr = await NativeBridge.getString('unlocked_skins', defaultValue: '0');
     unlockedSkins = skinsStr
         .split(',')
@@ -163,6 +172,11 @@ class PersistentProfile {
         .where((e) => e.isNotEmpty)
         .map((e) => int.tryParse(e) ?? 0)
         .toList();
+  }
+
+  Future<void> saveUnlockTheme(int idx) async {
+    unlockedThemes.add(idx);
+    await NativeBridge.setString('unlocked_themes', unlockedThemes.join(','));
   }
 
   Future<void> saveUnlockSkin(int idx) async {

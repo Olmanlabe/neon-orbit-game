@@ -127,16 +127,23 @@ class _GameScreenState extends State<GameScreen>
     });
   }
 
-  void _selectTheme(int idx) {
+  Future<void> _selectTheme(int idx) async {
     final t = gameThemes[idx];
-    if (!t.isUnlocked(_engine.bestScore, _engine.totalShards)) {
-      NativeBridge.hapticLight();
-      return;
+    final unlocked = _engine.profile.unlockedThemes.contains(idx);
+    if (!unlocked) {
+      if (_engine.totalShards < t.cost) {
+        NativeBridge.hapticLight();
+        return;
+      }
+      _engine.totalShards -= t.cost;
+      await NativeBridge.setInt('total_shards', _engine.totalShards);
+      await _engine.profile.saveUnlockTheme(idx);
     }
+    if (!mounted) return;
     setState(() {
       _selectedThemeIdx = idx;
       NativeBridge.setInt('theme_idx', idx);
-      NativeBridge.playSound('unlock');
+      NativeBridge.playSound(unlocked ? 'shard' : 'unlock');
       NativeBridge.hapticLight();
     });
   }
@@ -646,7 +653,7 @@ class _GameScreenState extends State<GameScreen>
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    '10 ♦ İLE DEVAM ET',
+                    '${GameEngine.reviveCost} ♦ İLE DEVAM ET',
                     style: TextStyle(
                       color: _theme.gold,
                       fontSize: 14,
@@ -959,63 +966,82 @@ class _GameScreenState extends State<GameScreen>
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: List.generate(gameThemes.length, (i) {
             final pal = gameThemes[i].resolved(_isDarkMode);
-            final unlocked =
-                pal.isUnlocked(_engine.bestScore, _engine.totalShards);
+            final unlocked = _engine.profile.unlockedThemes.contains(i);
+            final canAfford = _engine.totalShards >= pal.cost;
             final selected = i == _selectedThemeIdx;
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () {
-                _selectTheme(i);
+              onTap: () async {
+                await _selectTheme(i);
                 setSheetState(() {});
               },
               child: SizedBox(
-                width: 54,
-                height: 54,
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: selected
-                            ? t.primary
-                            : t.ink.withValues(alpha: 0.22),
-                        width: selected ? 2.4 : 1.0,
-                      ),
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              colors: [pal.bgTop, pal.nodeBody, pal.primary],
-                              stops: const [0.0, 0.55, 1.0],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                          ),
+                width: 64,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: selected
+                              ? t.primary
+                              : t.ink.withValues(alpha: 0.22),
+                          width: selected ? 2.4 : 1.0,
                         ),
-                        if (!unlocked)
+                      ),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
                           Container(
                             width: 36,
                             height: 36,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: Colors.black.withValues(alpha: 0.58),
-                            ),
-                            child: const Icon(
-                              Icons.lock_rounded,
-                              color: Colors.white,
-                              size: 14,
+                              gradient: LinearGradient(
+                                colors: [pal.bgTop, pal.nodeBody, pal.primary],
+                                stops: const [0.0, 0.55, 1.0],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
                             ),
                           ),
-                      ],
+                          if (!unlocked)
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.black.withValues(alpha: 0.58),
+                              ),
+                              child: const Icon(
+                                Icons.lock_rounded,
+                                color: Colors.white,
+                                size: 14,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 5),
+                    Text(
+                      unlocked
+                          ? (selected ? 'SEÇİLİ' : 'AÇIK')
+                          : '${pal.cost} ♦',
+                      style: TextStyle(
+                        color: unlocked
+                            ? (selected
+                                ? t.primary
+                                : t.ink.withValues(alpha: 0.55))
+                            : (canAfford
+                                ? t.gold
+                                : t.ink.withValues(alpha: 0.4)),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             );

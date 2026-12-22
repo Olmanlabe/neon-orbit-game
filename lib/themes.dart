@@ -14,8 +14,7 @@ class GameTheme {
   final Color secondary; // Secondary accent
   final Color danger; // Laser hazard & wave
   final Color gold; // Shards & highlights
-  final int unlockScore;
-  final int unlockShards;
+  final int cost;
 
   const GameTheme({
     required this.id,
@@ -31,13 +30,8 @@ class GameTheme {
     required this.secondary,
     required this.danger,
     required this.gold,
-    required this.unlockScore,
-    required this.unlockShards,
+    required this.cost,
   });
-
-  bool isUnlocked(int bestScore, int totalShards) {
-    return bestScore >= unlockScore || totalShards >= unlockShards;
-  }
 
   /// Returns either the light or dark tactile edition of this palette for free.
   GameTheme resolved(bool darkMode) {
@@ -58,8 +52,7 @@ class GameTheme {
           secondary: const Color(0xFFE3935B),
           danger: const Color(0xFFFF463B),
           gold: const Color(0xFFEBC066),
-          unlockScore: unlockScore,
-          unlockShards: unlockShards,
+          cost: cost,
         );
       case 'jade_marble':
         return GameTheme(
@@ -76,8 +69,7 @@ class GameTheme {
           secondary: const Color(0xFF43B3AE),
           danger: const Color(0xFFFF4D5E),
           gold: const Color(0xFFE8C060),
-          unlockScore: unlockScore,
-          unlockShards: unlockShards,
+          cost: cost,
         );
       case 'terracotta':
         return GameTheme(
@@ -94,8 +86,7 @@ class GameTheme {
           secondary: const Color(0xFFDB7456),
           danger: const Color(0xFFFF384C),
           gold: const Color(0xFFF0B74A),
-          unlockScore: unlockScore,
-          unlockShards: unlockShards,
+          cost: cost,
         );
       default:
         return GameTheme(
@@ -112,8 +103,7 @@ class GameTheme {
           secondary: const Color(0xFF7FA8FF),
           danger: const Color(0xFFFF4757),
           gold: const Color(0xFFEBC367),
-          unlockScore: unlockScore,
-          unlockShards: unlockShards,
+          cost: cost,
         );
     }
   }
@@ -134,8 +124,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFD97B48),
     danger: Color(0xFFFF4633),
     gold: Color(0xFFD49B38),
-    unlockScore: 0,
-    unlockShards: 0,
+    cost: 0,
   ),
   GameTheme(
     id: 'jade_marble',
@@ -151,8 +140,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF2B7A78),
     danger: Color(0xFFE84855),
     gold: Color(0xFFCFA03F),
-    unlockScore: 400,
-    unlockShards: 20,
+    cost: 120,
   ),
   GameTheme(
     id: 'terracotta',
@@ -168,8 +156,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFC2593F),
     danger: Color(0xFFD92B3A),
     gold: Color(0xFFD99B26),
-    unlockScore: 1000,
-    unlockShards: 50,
+    cost: 280,
   ),
   GameTheme(
     id: 'sapphire_ivory',
@@ -185,7 +172,6 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF5686E8),
     danger: Color(0xFFE63946),
     gold: Color(0xFFD4A039),
-    unlockScore: 2000,
-    unlockShards: 100,
+    cost: 500,
   ),
 ];

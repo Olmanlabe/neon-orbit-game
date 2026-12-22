@@ -442,11 +442,14 @@ class GameEngine {
     onStateChanged?.call();
   }
 
-  bool canRevive() => !usedRevive && totalShards >= 10 && state == GameState.gameOver;
+  static const int reviveCost = 25;
+
+  bool canRevive() =>
+      !usedRevive && totalShards >= reviveCost && state == GameState.gameOver;
 
   void revive(GameTheme theme) {
     if (!canRevive()) return;
-    totalShards -= 10;
+    totalShards -= reviveCost;
     usedRevive = true;
     NativeBridge.setInt('total_shards', totalShards);
 
@@ -607,24 +610,24 @@ class GameEngine {
     );
     nodes.add(node);
 
-    // Spawn shards or power-up
+    // Spawn shards or power-up (balanced economy)
     if (type == NodeType.boss) {
-      for (int k = -2; k <= 2; k++) {
+      for (int k = -1; k <= 1; k++) {
         shards.add(EnergyShard(
-          x: (newX + k * 28.0).clamp(30.0, logicalWidth - 30.0),
-          y: newY - 68.0 + k.abs() * 10.0,
+          x: (newX + k * 34.0).clamp(30.0, logicalWidth - 30.0),
+          y: newY - 64.0 + k.abs() * 12.0,
           phase: _rng.nextDouble() * 2 * pi,
         ));
       }
     } else if (idx % 10 == 0) {
-      for (int k = -1; k <= 1; k++) {
+      for (final offset in [-26.0, 26.0]) {
         shards.add(EnergyShard(
-          x: (newX + k * 34.0).clamp(32.0, logicalWidth - 32.0),
-          y: newY - 58.0 + k.abs() * 12.0,
+          x: (newX + offset).clamp(32.0, logicalWidth - 32.0),
+          y: newY - 56.0,
           phase: _rng.nextDouble() * 2 * pi,
         ));
       }
-    } else if (idx >= 4 && _rng.nextDouble() < 0.16) {
+    } else if (idx >= 4 && _rng.nextDouble() < 0.14) {
       final pType = PowerUpType.values[_rng.nextInt(PowerUpType.values.length)];
       final midX = (prev.baseX + newX) * 0.5 + (_rng.nextDouble() - 0.5) * 35.0;
       powerUps.add(PowerUpItem(
@@ -633,7 +636,7 @@ class GameEngine {
         y: (prev.y + newY) * 0.5,
         phase: _rng.nextDouble() * 2 * pi,
       ));
-    } else if (_rng.nextDouble() < 0.64) {
+    } else if (_rng.nextDouble() < 0.34) {
       final midX = (prev.baseX + newX) * 0.5 + (_rng.nextDouble() - 0.5) * 40.0;
       shards.add(EnergyShard(
         x: midX.clamp(30.0, logicalWidth - 30.0),
