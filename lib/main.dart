@@ -156,12 +156,21 @@ class _GameScreenState extends State<GameScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Gameplay canvas: only reacts to taps while actively playing
+          // Gameplay canvas: slingshot drag-to-aim while actively playing
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: _engine.state == GameState.playing && !_settingsOpen
-                ? (_) => _engine.tap(_theme)
+            onPanStart: _engine.state == GameState.playing && !_settingsOpen
+                ? (d) => _engine.startAim(
+                    d.localPosition.dx, d.localPosition.dy)
                 : null,
+            onPanUpdate: _engine.state == GameState.playing && !_settingsOpen
+                ? (d) => _engine.updateAim(
+                    d.localPosition.dx, d.localPosition.dy)
+                : null,
+            onPanEnd: _engine.state == GameState.playing && !_settingsOpen
+                ? (_) => _engine.releaseAim(_theme)
+                : null,
+            onPanCancel: () => _engine.cancelAim(),
             child: CustomPaint(
               painter: GamePainter(engine: _engine, theme: _theme),
               size: Size.infinite,
@@ -172,18 +181,101 @@ class _GameScreenState extends State<GameScreen>
             child: Column(
               children: [
                 _buildTopHud(),
+                if (_engine.state == GameState.playing) _buildComboBanner(),
                 if (_engine.state == GameState.playing) _buildActivePowerUps(),
                 Expanded(
                   child: _engine.state == GameState.menu
                       ? _buildMenuOverlay()
                       : (_engine.state == GameState.gameOver
                           ? _buildGameOverOverlay()
-                          : const SizedBox.shrink()),
+                          : const IgnorePointer(child: SizedBox.expand())),
                 ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildComboBanner() {
+    if (_engine.combo <= 0 || _engine.comboTimeLeft <= 0) {
+      return const SizedBox.shrink();
+    }
+    final frac = (_engine.comboTimeLeft / GameEngine.comboMaxTime).clamp(0.0, 1.0);
+    final popScale = 1.0 + _engine.comboPopAnim * 0.28;
+    final isHot = _engine.combo >= 4;
+    final isWarm = _engine.combo >= 2;
+    final accentColor = isHot
+        ? _theme.gold
+        : (isWarm ? _theme.primary : _theme.accent);
+
+    return IgnorePointer(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Transform.scale(
+          scale: popScale,
+          child: Container(
+            width: 146,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: _theme.surface.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: accentColor.withValues(alpha: isWarm ? 0.9 : 0.55),
+                width: isHot ? 1.8 : 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: accentColor.withValues(
+                    alpha: isHot ? 0.38 : (isWarm ? 0.22 : 0.08),
+                  ),
+                  blurRadius: isHot ? 18 : 10,
+                  spreadRadius: isHot ? 1 : 0,
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (isWarm) ...[
+                      Icon(
+                        isHot
+                            ? Icons.local_fire_department_rounded
+                            : Icons.bolt_rounded,
+                        color: accentColor,
+                        size: 15,
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Text(
+                      'KOMBO x${_engine.combo}',
+                      style: TextStyle(
+                        color: accentColor,
+                        fontSize: isHot ? 13 : 11.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: frac,
+                    minHeight: 4,
+                    backgroundColor: _theme.ink.withValues(alpha: 0.1),
+                    valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

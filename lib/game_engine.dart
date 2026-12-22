@@ -82,21 +82,21 @@ class OrbitNode {
       }
     }
     if (landAnim > 0) {
-      landAnim = max(0.0, landAnim - dt * 2.2);
+      landAnim = max(0.0, landAnim - dt * 1.15);
     }
 
-    // Damped spring recoil
-    final ax = -220.0 * recoilX - 14.0 * recoilVx;
-    final ay = -220.0 * recoilY - 14.0 * recoilVy;
+    // Slower, clearly visible damped spring recoil (~0.8s settle)
+    final ax = -75.0 * recoilX - 4.6 * recoilVx;
+    final ay = -75.0 * recoilY - 4.6 * recoilVy;
     recoilVx += ax * dt;
     recoilVy += ay * dt;
-    recoilX = (recoilX + recoilVx * dt).clamp(-14.0, 14.0);
-    recoilY = (recoilY + recoilVy * dt).clamp(-14.0, 14.0);
+    recoilX = (recoilX + recoilVx * dt).clamp(-20.0, 20.0);
+    recoilY = (recoilY + recoilVy * dt).clamp(-20.0, 20.0);
 
-    // Damped spring scale bounce
-    final sa = -260.0 * (scaleSpring - 1.0) - 14.0 * scaleVel;
+    // Lush elastic scale bounce (~0.75s settle)
+    final sa = -85.0 * (scaleSpring - 1.0) - 4.5 * scaleVel;
     scaleVel += sa * dt;
-    scaleSpring = (scaleSpring + scaleVel * dt).clamp(0.84, 1.22);
+    scaleSpring = (scaleSpring + scaleVel * dt).clamp(0.76, 1.30);
   }
 
   double currentCaptureRadius(double time) {
@@ -229,11 +229,61 @@ class GameEngine {
   bool passedRecordLine = false;
   int runShards = 0;
   int totalShards = 0;
+  static const double comboMaxTime = 2.2;
+  static const double minAimDrag = 14.0;
+  static const double maxAimDrag = 140.0;
+
   int combo = 0;
   int maxCombo = 0;
+  double comboTimeLeft = 0.0;
+  double comboPopAnim = 0.0;
+  bool hasShotOnce = false;
   bool isNewBest = false;
   bool usedRevive = false;
   bool bouncedThisFlight = false;
+
+  // Slingshot drag-to-aim state (screen coordinates)
+  bool isAiming = false;
+  double aimStartX = 0.0;
+  double aimStartY = 0.0;
+  double aimCurrX = 0.0;
+  double aimCurrY = 0.0;
+
+  double get aimDragDist {
+    final dx = aimStartX - aimCurrX;
+    final dy = aimCurrY - aimStartY;
+    return sqrt(dx * dx + dy * dy);
+  }
+
+  double get aimPower {
+    if (!isAiming) return 0.0;
+    final d = aimDragDist;
+    if (d < minAimDrag) return 0.0;
+    return ((d - minAimDrag) / (maxAimDrag - minAimDrag)).clamp(0.0, 1.0);
+  }
+
+  bool get hasValidAim => isAiming && aimDragDist >= minAimDrag;
+
+  double get aimLaunchSpeed {
+    final base = 520.0 + aimPower * 400.0;
+    return isFever ? base * 1.12 : base;
+  }
+
+  double get aimVx {
+    final dx = aimStartX - aimCurrX;
+    final dy = aimCurrY - aimStartY;
+    final d = sqrt(dx * dx + dy * dy);
+    if (d < 1.0) return 0.0;
+    return (dx / d) * aimLaunchSpeed;
+  }
+
+  double get aimVy {
+    final dx = aimStartX - aimCurrX;
+    final dy = aimCurrY - aimStartY;
+    final d = sqrt(dx * dx + dy * dy);
+    if (d < 1.0) return 0.0;
+    return (dy / d) * aimLaunchSpeed;
+  }
 
   // Fever / Overdrive
   double feverMeter = 0.0;
@@ -316,6 +366,10 @@ class GameEngine {
     runShards = 0;
     combo = 0;
     maxCombo = 0;
+    comboTimeLeft = 0.0;
+    comboPopAnim = 0.0;
+    hasShotOnce = false;
+    isAiming = false;
     isNewBest = false;
     passedRecordLine = bestHeight <= 50;
     usedRevive = false;
@@ -589,6 +643,42 @@ class GameEngine {
     }
   }
 
+  void startAim(double screenX, double screenY) {
+    if (state != GameState.playing) return;
+    if (hitStopLeft > 0 || !isOrbiting) return;
+    isAiming = true;
+    aimStartX = screenX;
+    aimStartY = screenY;
+    aimCurrX = screenX;
+    aimCurrY = screenY;
+  }
+
+  void updateAim(double screenX, double screenY) {
+    if (!isAiming) return;
+    if (state != GameState.playing || !isOrbiting) {
+      isAiming = false;
+      return;
+    }
+    aimCurrX = screenX;
+    aimCurrY = screenY;
+  }
+
+  void releaseAim(GameTheme theme) {
+    if (!isAiming) return;
+    final valid = hasValidAim;
+    final vx = aimVx;
+    final vy = aimVy;
+    isAiming = false;
+    if (!valid || state != GameState.playing || !isOrbiting || hitStopLeft > 0) {
+      return;
+    }
+    _launchOrb(theme, customVx: vx, customVy: vy);
+  }
+
+  void cancelAim() {
+    isAiming = false;
+  }
+
   void tap(GameTheme theme) {
     if (state != GameState.playing) return;
     if (hitStopLeft > 0 || !isOrbiting) return;
@@ -596,30 +686,37 @@ class GameEngine {
     _launchOrb(theme);
   }
 
-  void _launchOrb(GameTheme theme) {
+  void _launchOrb(GameTheme theme, {double? customVx, double? customVy}) {
     isOrbiting = false;
+    isAiming = false;
+    hasShotOnce = true;
     bouncedThisFlight = false;
     lastLeftNode = currentNode;
     captureTetherAlpha = 0.0;
-    final speed = isFever ? baseLaunchSpeed * 1.12 : baseLaunchSpeed;
-    orbVx = -orbitDir * sin(orbitAngle) * speed;
-    orbVy = orbitDir * cos(orbitAngle) * speed;
+    if (customVx != null && customVy != null) {
+      orbVx = customVx;
+      orbVy = customVy;
+    } else {
+      final speed = isFever ? baseLaunchSpeed * 1.12 : baseLaunchSpeed;
+      orbVx = -orbitDir * sin(orbitAngle) * speed;
+      orbVy = orbitDir * cos(orbitAngle) * speed;
+    }
     orbHeading = atan2(orbVy, orbVx);
-    orbStretch = 1.38;
+    orbStretch = 1.40;
     orbStretchVel = 0.0;
 
     // Tactile opposite recoil on the node we pushed off from
-    currentNode.applyImpulse(-orbVx * 0.055, -orbVy * 0.055, -1.6);
+    currentNode.applyImpulse(-orbVx * 0.09, -orbVy * 0.09, -2.4);
 
     profile.totalLaunches += 1;
     NativeBridge.playSound('launch');
     NativeBridge.hapticLight();
-    _spawnBurst(orbX, orbY, theme.primary, 10, speed: 140);
+    _spawnBurst(orbX, orbY, theme.primary, 12 + min(combo, 6) * 2, speed: 165);
     shockwaves.add(Shockwave(
       x: orbX,
       y: orbY,
-      maxRadius: 34,
-      maxLife: 0.25,
+      maxRadius: 42,
+      maxLife: 0.42,
       color: theme.accent,
     ));
   }
@@ -690,7 +787,24 @@ class GameEngine {
       }
     }
 
-    camY += (targetCamY - camY) * (1.0 - exp(-7.5 * dt));
+    // Combo pop animation & 2.2s speed-chain timer
+    if (comboPopAnim > 0) {
+      comboPopAnim = max(0.0, comboPopAnim - dt * 2.4);
+    }
+    if (comboTimeLeft > 0) {
+      final timerRate = isAiming ? 0.65 : 1.0;
+      comboTimeLeft = max(0.0, comboTimeLeft - dt * timerRate);
+      if (comboTimeLeft == 0 && combo > 0) {
+        combo = 0;
+        onStateChanged?.call();
+      }
+    }
+
+    // Camera smoothly follows the orb upward as it flies
+    if (!isOrbiting && orbY > targetCamY) {
+      targetCamY = orbY;
+    }
+    camY += (targetCamY - camY) * (1.0 - exp(-9.2 * dt));
 
     // Record line crossing check
     if (!passedRecordLine && bestHeight > 50 && orbY >= bestHeight) {
@@ -721,34 +835,40 @@ class GameEngine {
     if (tideY < minTideY) tideY = minTideY;
 
     if (isOrbiting) {
-      orbitAngularBoost *= exp(-4.8 * dt);
-      captureTetherAlpha = max(0.0, captureTetherAlpha - dt * 2.2);
+      orbitAngularBoost *= exp(-2.4 * dt);
+      captureTetherAlpha = max(0.0, captureTetherAlpha - dt * 1.15);
 
-      // Underdamped radial spring-damper so the orb visibly oscillates into orbit
+      // Slow, lush underdamped radial spring (~0.85-1.0s clearly visible oscillation)
       final disp = currentOrbitRadius - currentNode.orbitRadius;
-      final springAcc = -185.0 * disp - 10.5 * orbitRadiusVel;
+      final springAcc = -50.0 * disp - 3.1 * orbitRadiusVel;
       orbitRadiusVel += springAcc * dt;
       currentOrbitRadius = (currentOrbitRadius + orbitRadiusVel * dt)
-          .clamp(10.0, currentNode.captureRadius * 1.48);
+          .clamp(10.0, currentNode.captureRadius * 1.60);
 
-      // Orb stretch spring back to 1.0
-      final stretchAcc = -240.0 * (orbStretch - 1.0) - 14.0 * orbStretchVel;
+      // Visible elastic orb squash-stretch recovery (~0.65s)
+      final stretchAcc = -85.0 * (orbStretch - 1.0) - 5.0 * orbStretchVel;
       orbStretchVel += stretchAcc * dt;
-      orbStretch = (orbStretch + orbStretchVel * dt).clamp(0.72, 1.42);
+      orbStretch = (orbStretch + orbStretchVel * dt).clamp(0.68, 1.44);
 
-      final angSpeed = (currentNode.orbitSpeed + orbitAngularBoost) * slowFactor;
+      final aimSlow = isAiming ? 0.45 : 1.0;
+      final angSpeed =
+          (currentNode.orbitSpeed + orbitAngularBoost) * slowFactor * aimSlow;
       orbitAngle = (orbitAngle + orbitDir * angSpeed * dt) % (2 * pi);
 
       final prevX = orbX;
       final prevY = orbY;
-      orbX = currentNode.x + currentNode.recoilX + cos(orbitAngle) * currentOrbitRadius;
-      orbY = currentNode.y + currentNode.recoilY + sin(orbitAngle) * currentOrbitRadius;
+      orbX = currentNode.x +
+          currentNode.recoilX +
+          cos(orbitAngle) * currentOrbitRadius;
+      orbY = currentNode.y +
+          currentNode.recoilY +
+          sin(orbitAngle) * currentOrbitRadius;
       final dxMove = orbX - prevX;
       final dyMove = orbY - prevY;
       if (dxMove * dxMove + dyMove * dyMove > 0.0001) {
         orbHeading = atan2(dyMove, dxMove);
       }
-      trail.add(TrailPoint(orbX, orbY, 0.34));
+      trail.add(TrailPoint(orbX, orbY, 0.36 + min(combo, 6) * 0.03));
 
       // Timed node countdown
       if (currentNode.type == NodeType.timed) {
@@ -1048,22 +1168,24 @@ class GameEngine {
     }
     orbitAngle = entryAngle;
 
-    // Preserve real capture distance & incoming momentum for spring oscillation
-    currentOrbitRadius = dist.clamp(12.0, capR * 1.15);
-    final radialV = (dist > 1.0) ? (rx * orbVx + ry * orbVy) / dist : -200.0;
-    orbitRadiusVel = radialV.clamp(-380.0, 220.0) * 0.72;
-    if ((currentOrbitRadius - node.orbitRadius).abs() < 6.0 &&
-        orbitRadiusVel.abs() < 90.0) {
-      orbitRadiusVel = -145.0; // Guarantee a tactile magnetic settle ripple
+    // Pronounced, clearly visible ~0.85s spring oscillation on orbit capture
+    currentOrbitRadius = dist.clamp(12.0, capR * 1.25);
+    final radialV = (dist > 1.0) ? (rx * orbVx + ry * orbVy) / dist : -260.0;
+    orbitRadiusVel = radialV.clamp(-420.0, 260.0) * 0.78;
+    // Always guarantee a generous, clearly visible elastic swing into orbit
+    if ((currentOrbitRadius - node.orbitRadius).abs() < 14.0 &&
+        orbitRadiusVel.abs() < 190.0) {
+      orbitRadiusVel = (radialV <= 0 ? -240.0 : 210.0);
     }
-    orbitAngularBoost = (node.orbitSpeed * 0.8).clamp(1.3, 3.2);
+    orbitAngularBoost = (node.orbitSpeed * 0.95).clamp(1.6, 3.6);
     captureTetherAlpha = 1.0;
-    orbStretch = 0.76;
-    orbStretchVel = 2.8;
+    orbStretch = 0.68;
+    orbStretchVel = 3.6;
 
-    // Subtle physical nudge & elastic scale bounce on the receiving node
-    node.applyImpulse(orbVx * 0.07, orbVy * 0.07, 2.0);
+    // Tactile physical nudge & elastic scale bounce on the receiving node
+    node.applyImpulse(orbVx * 0.11, orbVy * 0.11, 3.2);
 
+    final wasVisited = node.visited;
     currentNode = node;
     node.visited = true;
     node.landAnim = 1.0;
@@ -1076,73 +1198,123 @@ class GameEngine {
 
     final mult = isFever ? 2 : 1;
 
+    // Clear 2.2-second Speed-Chain Combo: chain a new node before timer ends!
+    if (!wasVisited) {
+      if (comboTimeLeft > 0) {
+        combo += 1;
+      } else {
+        combo = 1;
+      }
+      comboTimeLeft = comboMaxTime;
+      comboPopAnim = 1.0;
+      if (combo > maxCombo) maxCombo = combo;
+      if (combo > profile.allTimeMaxCombo) profile.allTimeMaxCombo = combo;
+      _progressMission(MissionKind.perfectStreak, combo, theme, absolute: true);
+    }
+
     if (node.type == NodeType.boss) {
       final bossPts = 100 * mult;
       score += bossPts;
       floatingTexts.add(FloatingText(
         text: 'GEÇİT DÜĞÜMÜ! +$bossPts',
         x: node.x,
-        y: node.y + 52,
+        y: node.y + 58,
         color: theme.gold,
         fontSize: 20,
       ));
     }
 
-    if (isPerfect) {
-      combo += 1;
-      if (combo > maxCombo) maxCombo = combo;
-      if (combo > profile.allTimeMaxCombo) profile.allTimeMaxCombo = combo;
-      _progressMission(MissionKind.perfectStreak, combo, theme, absolute: true);
-      final pts = (20 + combo * 5) * mult;
-      score += pts;
-      shakeIntensity = 5.5;
+    // Score & escalating combo FX ("kombo arttıkça animasyonlar coşsun")
+    final comboBonus = (combo > 1 ? combo * 6 : 0);
+    final basePts = (12 + comboBonus) * mult;
+    score += basePts;
+
+    final burstCount = 14 + min(combo, 10) * 5;
+    final burstSpeed = 160.0 + min(combo, 10) * 20.0;
+    final fxColor = combo >= 5
+        ? theme.gold
+        : (combo >= 2 ? theme.primary : theme.accent);
+
+    if (combo >= 2) {
+      shakeIntensity = (4.0 + min(combo, 8) * 0.9);
       NativeBridge.playSound('perfect', combo: combo);
       NativeBridge.hapticMedium();
-      _spawnBurst(node.x, node.y, theme.primary, 18, speed: 200);
+      _spawnBurst(node.x, node.y, fxColor, burstCount, speed: burstSpeed);
+      if (combo >= 4) {
+        _spawnBurst(orbX, orbY, theme.gold, 12 + combo * 2, speed: burstSpeed * 1.15);
+      }
+      // Escalating concentric shockwaves
       shockwaves.add(Shockwave(
         x: node.x,
         y: node.y,
-        maxRadius: capR * 1.9,
-        maxLife: 0.42,
-        color: theme.primary,
+        maxRadius: capR * (1.8 + min(combo, 6) * 0.16),
+        maxLife: 0.65,
+        color: fxColor,
       ));
+      if (combo >= 3) {
+        shockwaves.add(Shockwave(
+          x: node.x,
+          y: node.y,
+          maxRadius: capR * (2.4 + min(combo, 6) * 0.18),
+          maxLife: 0.85,
+          color: theme.gold,
+        ));
+      }
+      if (combo >= 5) {
+        shockwaves.add(Shockwave(
+          x: orbX,
+          y: orbY,
+          maxRadius: capR * 1.5,
+          maxLife: 0.55,
+          color: theme.secondary,
+        ));
+      }
       floatingTexts.add(FloatingText(
-        text: combo > 1 ? 'MÜKEMMEL! x$combo' : 'MÜKEMMEL! +$pts',
+        text: 'KOMBO x$combo! +$basePts',
         x: node.x,
-        y: node.y + 34,
-        color: theme.primary,
-        fontSize: 20,
+        y: node.y + 36,
+        color: fxColor,
+        fontSize: (19 + min(combo, 6)).toDouble(),
+        maxLife: 0.95,
       ));
-      if (!isFever) _addFever(0.26, theme);
-    } else if (isCloseCall) {
-      combo = 0;
-      profile.totalCloseCalls += 1;
-      _progressMission(MissionKind.nearMiss, 1, theme);
-      final pts = 22 * mult;
-      score += pts;
+      if (!isFever) {
+        _addFever(0.16 + min(combo, 6) * 0.03, theme);
+      }
+    } else {
       NativeBridge.playSound('land');
       NativeBridge.hapticLight();
-      _spawnBurst(orbX, orbY, theme.secondary, 12, speed: 150);
+      _spawnBurst(orbX, orbY, theme.accent, burstCount, speed: 140);
+      shockwaves.add(Shockwave(
+        x: node.x,
+        y: node.y,
+        maxRadius: capR * 1.6,
+        maxLife: 0.55,
+        color: theme.primary.withValues(alpha: 0.7),
+      ));
+    }
+
+    if (isPerfect) {
+      final centerPts = 15 * mult;
+      score += centerPts;
+      if (!isFever) _addFever(0.12, theme);
+      floatingTexts.add(FloatingText(
+        text: 'MERKEZ! +$centerPts',
+        x: node.x,
+        y: node.y + (combo >= 2 ? 62 : 34),
+        color: theme.gold,
+        fontSize: 16,
+      ));
+    } else if (isCloseCall) {
+      profile.totalCloseCalls += 1;
+      _progressMission(MissionKind.nearMiss, 1, theme);
+      final pts = 15 * mult;
+      score += pts;
       floatingTexts.add(FloatingText(
         text: 'SON ANDA! +$pts',
         x: node.x,
-        y: node.y + 30,
+        y: node.y + (combo >= 2 ? 62 : 34),
         color: theme.secondary,
-        fontSize: 17,
-      ));
-    } else {
-      combo = 0;
-      final pts = 10 * mult;
-      score += pts;
-      NativeBridge.playSound('land');
-      NativeBridge.hapticLight();
-      _spawnBurst(orbX, orbY, theme.accent, 8, speed: 110);
-      shockwaves.add(Shockwave(
-        x: node.x,
-        y: node.y,
-        maxRadius: capR * 1.4,
-        maxLife: 0.30,
-        color: theme.primary.withValues(alpha: 0.6),
+        fontSize: 16,
       ));
     }
 
@@ -1152,7 +1324,7 @@ class GameEngine {
       floatingTexts.add(FloatingText(
         text: 'ATLAYIŞ! +$skipPts',
         x: node.x,
-        y: node.y + 56,
+        y: node.y + 82,
         color: theme.gold,
         fontSize: 18,
       ));

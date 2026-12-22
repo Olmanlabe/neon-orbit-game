@@ -649,33 +649,88 @@ class GamePainter extends CustomPainter {
     double Function(double) toScreenX,
     double Function(double) toScreenY,
   ) {
-    final speed = engine.isFever
-        ? GameEngine.baseLaunchSpeed * 1.12
-        : GameEngine.baseLaunchSpeed;
+    // First-shot gentle hint before the player drags for the first time
+    if (engine.state == GameState.playing &&
+        !engine.hasShotOnce &&
+        !engine.isAiming) {
+      final pulse = 0.55 + 0.45 * sin(engine.time * 4.0);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: 'ÇEK VE BIRAK',
+          style: TextStyle(
+            color: theme.ink.withValues(alpha: 0.55 * pulse),
+            fontSize: 11 * scale,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 2.2,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final hintX = toScreenX(engine.currentNode.x) - tp.width / 2;
+      final hintY =
+          toScreenY(engine.currentNode.y) + (engine.currentNode.captureRadius + 24) * scale;
+      tp.paint(canvas, Offset(hintX, hintY));
+      return;
+    }
+
+    if (!engine.hasValidAim) return;
+
+    final power = engine.aimPower;
+    final aimColor = Color.lerp(theme.accent, theme.primary, power)!;
+    final orbScreen = Offset(toScreenX(engine.orbX), toScreenY(engine.orbY));
+
+    // Elastic slingshot pull-back band from orb opposite to launch direction
+    final speed = engine.aimLaunchSpeed;
+    final dirX = engine.aimVx / speed;
+    final dirY = engine.aimVy / speed;
+    final bandLen = (24.0 + power * 58.0) * scale;
+    final pullEnd = Offset(
+      orbScreen.dx - dirX * bandLen,
+      orbScreen.dy + dirY * bandLen, // screen Y is inverted
+    );
+
+    canvas.drawLine(
+      orbScreen,
+      pullEnd,
+      Paint()
+        ..color = aimColor.withValues(alpha: 0.45)
+        ..strokeWidth = 3.2 * scale
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(
+      pullEnd,
+      (4.5 + power * 2.5) * scale,
+      Paint()
+        ..color = aimColor.withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8 * scale,
+    );
+
+    // 12-dot curved trajectory arc with wall bounce prediction
     double px = engine.orbX;
     double py = engine.orbY;
-    double vx = -engine.orbitDir * sin(engine.orbitAngle) * speed;
-    double vy = engine.orbitDir * cos(engine.orbitAngle) * speed;
+    double vx = engine.aimVx;
+    double vy = engine.aimVy;
 
     const double stepDt = 0.032;
-    for (int i = 1; i <= 6; i++) {
+    for (int i = 1; i <= 12; i++) {
       vy -= GameEngine.gravity * stepDt;
       px += vx * stepDt;
       py += vy * stepDt;
       if (px - engine.orbRadius < GameEngine.wallMargin) {
         px = GameEngine.wallMargin + engine.orbRadius;
-        vx = vx.abs();
+        vx = vx.abs() * 0.94;
       } else if (px + engine.orbRadius >
           GameEngine.logicalWidth - GameEngine.wallMargin) {
         px = GameEngine.logicalWidth - GameEngine.wallMargin - engine.orbRadius;
-        vx = -vx.abs();
+        vx = -vx.abs() * 0.94;
       }
-      final alpha = (0.85 - i * 0.11).clamp(0.15, 0.85);
-      final dotColor = engine.isFever ? theme.primary : theme.ink;
+      final alpha = (0.92 - i * 0.065).clamp(0.14, 0.92);
+      final dotR = (3.4 - i * 0.16) * scale;
       canvas.drawCircle(
         Offset(toScreenX(px), toScreenY(py)),
-        (2.8 - i * 0.22) * scale,
-        Paint()..color = dotColor.withValues(alpha: alpha * 0.65),
+        dotR,
+        Paint()..color = aimColor.withValues(alpha: alpha),
       );
     }
   }
@@ -687,7 +742,8 @@ class GamePainter extends CustomPainter {
     double Function(double) toScreenY,
   ) {
     if (engine.trail.length < 2) return;
-    final maxL = engine.isFever ? 0.55 : 0.36;
+    final comboBoost = min(engine.combo, 8);
+    final maxL = (engine.isFever ? 0.55 : 0.36) + comboBoost * 0.03;
     final style = trailStyles[
             engine.profile.selectedTrailIdx.clamp(0, trailStyles.length - 1)]
         .type;
@@ -696,15 +752,17 @@ class GamePainter extends CustomPainter {
       final p0 = engine.trail[i - 1];
       final p1 = engine.trail[i];
       final t = (p1.life / maxL).clamp(0.0, 1.0);
-      final w = engine.orbRadius * 1.45 * t * scale;
+      final w = engine.orbRadius * (1.45 + comboBoost * 0.10) * t * scale;
       if (w <= 0.4) continue;
 
       final s0 = Offset(toScreenX(p0.x), toScreenY(p0.y));
       final s1 = Offset(toScreenX(p1.x), toScreenY(p1.y));
 
-      Color c = engine.isFever
+      Color c = engine.isFever || engine.combo >= 5
           ? theme.gold
-          : Color.lerp(theme.ink, theme.accent, t)!;
+          : (engine.combo >= 3
+              ? Color.lerp(theme.primary, theme.gold, t)!
+              : Color.lerp(theme.ink, theme.accent, t)!);
       if (style == TrailStyleType.rainbow) {
         c = HSVColor.fromAHSV(1.0, (i * 18.0 + engine.time * 240) % 360, 0.78, 0.92)
             .toColor();
@@ -769,14 +827,32 @@ class GamePainter extends CustomPainter {
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale),
     );
 
-    // Warm radiant halo
+    // Warm radiant halo (scales dramatically with combo)
+    final comboLvl = min(engine.combo, 8);
+    final haloScale = 1.65 + comboLvl * 0.16;
+    final haloColor = comboLvl >= 5 ? theme.gold : orbColor;
     canvas.drawCircle(
       Offset(sx, sy),
-      r * 1.65,
+      r * haloScale,
       Paint()
-        ..color = orbColor.withValues(alpha: 0.42)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 10 * scale),
+        ..color = haloColor.withValues(alpha: (0.42 + comboLvl * 0.04).clamp(0.0, 0.78))
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, (10 + comboLvl * 1.4) * scale),
     );
+
+    // Spinning energy halo ring at combo >= 3
+    if (engine.combo >= 3) {
+      final spinR = r * (1.55 + 0.12 * sin(engine.time * 10));
+      final spinRect = Rect.fromCircle(center: Offset(sx, sy), radius: spinR);
+      final spinPaint = Paint()
+        ..color = (engine.combo >= 5 ? theme.gold : theme.primary)
+            .withValues(alpha: 0.75)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8 * scale
+        ..strokeCap = StrokeCap.round;
+      final a = engine.time * 5.0;
+      canvas.drawArc(spinRect, a, 1.3, false, spinPaint);
+      canvas.drawArc(spinRect, a + pi, 1.3, false, spinPaint);
+    }
 
     // Apply fluid squash & stretch along motion heading
     final stretch = engine.orbStretch.clamp(0.72, 1.42);
