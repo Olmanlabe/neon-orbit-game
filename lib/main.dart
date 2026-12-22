@@ -764,6 +764,7 @@ class _GameScreenState extends State<GameScreen>
     }
 
     int activeTab = 0;
+    int shopCategory = 0; // 0: Temalar, 1: Küre, 2: Kuyruk, 3: Düğüm, 4: Şok
 
     await showModalBottomSheet(
       context: context,
@@ -775,7 +776,7 @@ class _GameScreenState extends State<GameScreen>
             final t = _theme;
             return Container(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+                maxHeight: MediaQuery.of(ctx).size.height * 0.80,
               ),
               decoration: BoxDecoration(
                 color: t.surface,
@@ -792,7 +793,6 @@ class _GameScreenState extends State<GameScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Header
                   Row(
                     children: [
                       Text(
@@ -832,7 +832,6 @@ class _GameScreenState extends State<GameScreen>
                     ],
                   ),
                   const SizedBox(height: 8),
-                  // 3-tab selector bar
                   Container(
                     height: 42,
                     padding: const EdgeInsets.all(3),
@@ -854,13 +853,24 @@ class _GameScreenState extends State<GameScreen>
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   Flexible(
                     child: SingleChildScrollView(
                       child: activeTab == 0
-                          ? _buildGeneralTab(t, setSheetState)
+                          ? _buildGeneralTab(t, setSheetState, () {
+                              setSheetState(() {
+                                activeTab = 1;
+                                shopCategory = 0;
+                              });
+                            })
                           : (activeTab == 1
-                              ? _buildShopTab(t, setSheetState)
+                              ? _buildShopTab(
+                                  t,
+                                  shopCategory,
+                                  (cat) =>
+                                      setSheetState(() => shopCategory = cat),
+                                  setSheetState,
+                                )
                               : _buildStatsTab(t)),
                     ),
                   ),
@@ -917,14 +927,17 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  Widget _buildGeneralTab(GameTheme t, StateSetter setSheetState) {
+  Widget _buildGeneralTab(
+    GameTheme t,
+    StateSetter setSheetState,
+    VoidCallback onOpenThemes,
+  ) {
     final m = _engine.profile.currentMission;
     final prog = _engine.profile.missionProgress.clamp(0, m.target);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Light / Dark Mode Switch Row
         _settingsToggleRow(
           t: t,
           icon: _isDarkMode
@@ -939,7 +952,6 @@ class _GameScreenState extends State<GameScreen>
           },
         ),
         const SizedBox(height: 10),
-        // Sound & Music Toggle Row
         _settingsToggleRow(
           t: t,
           icon: _muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
@@ -952,102 +964,127 @@ class _GameScreenState extends State<GameScreen>
           },
         ),
         const SizedBox(height: 18),
-        Text(
-          'RENK PALETİ — ${t.name.toUpperCase()}',
-          style: TextStyle(
-            color: t.accent,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.4,
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'TEMA — ${t.name.toUpperCase()}',
+              style: TextStyle(
+                color: t.accent,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.3,
+              ),
+            ),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onOpenThemes,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  'TÜMÜ (${gameThemes.length}) ›',
+                  style: TextStyle(
+                    color: t.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: List.generate(gameThemes.length, (i) {
-            final pal = gameThemes[i].resolved(_isDarkMode);
-            final unlocked = _engine.profile.unlockedThemes.contains(i);
-            final canAfford = _engine.totalShards >= pal.cost;
-            final selected = i == _selectedThemeIdx;
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () async {
-                await _selectTheme(i);
-                setSheetState(() {});
-              },
-              child: SizedBox(
-                width: 64,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: selected
-                              ? t.primary
-                              : t.ink.withValues(alpha: 0.22),
-                          width: selected ? 2.4 : 1.0,
-                        ),
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                colors: [pal.bgTop, pal.nodeBody, pal.primary],
-                                stops: const [0.0, 0.55, 1.0],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                            ),
+        SizedBox(
+          height: 70,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: gameThemes.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            itemBuilder: (_, i) {
+              final pal = gameThemes[i].resolved(_isDarkMode);
+              final unlocked = _engine.profile.unlockedThemes.contains(i);
+              final canAfford = _engine.totalShards >= pal.cost;
+              final selected = i == _selectedThemeIdx;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () async {
+                  await _selectTheme(i);
+                  setSheetState(() {});
+                },
+                child: SizedBox(
+                  width: 62,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: selected
+                                ? t.primary
+                                : t.ink.withValues(alpha: 0.22),
+                            width: selected ? 2.4 : 1.0,
                           ),
-                          if (!unlocked)
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
                             Container(
                               width: 36,
                               height: 36,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: Colors.black.withValues(alpha: 0.58),
-                              ),
-                              child: const Icon(
-                                Icons.lock_rounded,
-                                color: Colors.white,
-                                size: 14,
+                                gradient: LinearGradient(
+                                  colors: [pal.bgTop, pal.nodeBody, pal.primary],
+                                  stops: const [0.0, 0.55, 1.0],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
                               ),
                             ),
-                        ],
+                            if (!unlocked)
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.black.withValues(alpha: 0.58),
+                                ),
+                                child: const Icon(
+                                  Icons.lock_rounded,
+                                  color: Colors.white,
+                                  size: 14,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      unlocked
-                          ? (selected ? 'SEÇİLİ' : 'AÇIK')
-                          : '${pal.cost} ♦',
-                      style: TextStyle(
-                        color: unlocked
-                            ? (selected
-                                ? t.primary
-                                : t.ink.withValues(alpha: 0.55))
-                            : (canAfford
-                                ? t.gold
-                                : t.ink.withValues(alpha: 0.4)),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
+                      const SizedBox(height: 5),
+                      Text(
+                        unlocked
+                            ? (selected ? 'SEÇİLİ' : 'AÇIK')
+                            : '${pal.cost} ♦',
+                        style: TextStyle(
+                          color: unlocked
+                              ? (selected
+                                  ? t.primary
+                                  : t.ink.withValues(alpha: 0.55))
+                              : (canAfford
+                                  ? t.gold
+                                  : t.ink.withValues(alpha: 0.4)),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          }),
+              );
+            },
+          ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Text(
           'AKTİF GÖREV',
           style: TextStyle(
@@ -1181,88 +1218,207 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  Widget _buildShopTab(GameTheme t, StateSetter setSheetState) {
+  Widget _buildShopTab(
+    GameTheme t,
+    int category,
+    void Function(int) onCategoryChanged,
+    StateSetter setSheetState,
+  ) {
     final p = _engine.profile;
+    const cats = ['TEMALAR', 'KÜRE', 'KUYRUK', 'DÜĞÜM', 'ŞOK'];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'KÜRE ŞEKİLLERİ',
-          style: TextStyle(
-            color: t.accent,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.5,
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: cats.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, idx) {
+              final active = idx == category;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onCategoryChanged(idx),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: active ? t.primary : t.ink.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Text(
+                    cats[idx],
+                    style: TextStyle(
+                      color: active ? Colors.white : t.ink.withValues(alpha: 0.7),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
-        const SizedBox(height: 8),
-        ...List.generate(orbSkins.length, (i) {
-          final s = orbSkins[i];
-          final unlocked = p.unlockedSkins.contains(i);
-          final selected = p.selectedSkinIdx == i;
-          return _shopTile(
-            t: t,
-            title: s.name,
-            cost: s.cost,
-            unlocked: unlocked,
-            selected: selected,
-            onTap: () async {
-              if (unlocked) {
-                p.selectedSkinIdx = i;
-                await NativeBridge.setInt('selected_skin', i);
-                NativeBridge.playSound('shard');
-              } else if (_engine.totalShards >= s.cost) {
-                _engine.totalShards -= s.cost;
-                await NativeBridge.setInt('total_shards', _engine.totalShards);
-                await p.saveUnlockSkin(i);
-                p.selectedSkinIdx = i;
-                await NativeBridge.setInt('selected_skin', i);
-                NativeBridge.playSound('unlock');
-              }
-              setSheetState(() {});
-              if (mounted) setState(() {});
-            },
-          );
-        }),
         const SizedBox(height: 14),
-        Text(
-          'KUYRUK EFEKTLERİ',
-          style: TextStyle(
-            color: t.accent,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        ...List.generate(trailStyles.length, (i) {
-          final tr = trailStyles[i];
-          final unlocked = p.unlockedTrails.contains(i);
-          final selected = p.selectedTrailIdx == i;
-          return _shopTile(
-            t: t,
-            title: tr.name,
-            cost: tr.cost,
-            unlocked: unlocked,
-            selected: selected,
-            onTap: () async {
-              if (unlocked) {
-                p.selectedTrailIdx = i;
-                await NativeBridge.setInt('selected_trail', i);
-                NativeBridge.playSound('shard');
-              } else if (_engine.totalShards >= tr.cost) {
-                _engine.totalShards -= tr.cost;
-                await NativeBridge.setInt('total_shards', _engine.totalShards);
-                await p.saveUnlockTrail(i);
-                p.selectedTrailIdx = i;
-                await NativeBridge.setInt('selected_trail', i);
-                NativeBridge.playSound('unlock');
-              }
-              setSheetState(() {});
-              if (mounted) setState(() {});
-            },
-          );
-        }),
+        if (category == 0)
+          ...List.generate(gameThemes.length, (i) {
+            final pal = gameThemes[i].resolved(_isDarkMode);
+            final unlocked = p.unlockedThemes.contains(i);
+            final selected = _selectedThemeIdx == i;
+            return _shopTile(
+              t: t,
+              title: pal.name,
+              subtitle: pal.subtitle,
+              cost: pal.cost,
+              unlocked: unlocked,
+              selected: selected,
+              leading: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [pal.bgTop, pal.nodeBody, pal.primary],
+                    stops: const [0.0, 0.5, 1.0],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  border: Border.all(
+                    color: pal.accent.withValues(alpha: 0.8),
+                    width: 1.5,
+                  ),
+                ),
+              ),
+              onTap: () async {
+                await _selectTheme(i);
+                setSheetState(() {});
+              },
+            );
+          })
+        else if (category == 1)
+          ...List.generate(orbSkins.length, (i) {
+            final s = orbSkins[i];
+            final unlocked = p.unlockedSkins.contains(i);
+            final selected = p.selectedSkinIdx == i;
+            return _shopTile(
+              t: t,
+              title: s.name,
+              subtitle: s.desc,
+              cost: s.cost,
+              unlocked: unlocked,
+              selected: selected,
+              onTap: () async {
+                if (unlocked) {
+                  p.selectedSkinIdx = i;
+                  await NativeBridge.setInt('selected_skin', i);
+                  NativeBridge.playSound('shard');
+                } else if (_engine.totalShards >= s.cost) {
+                  _engine.totalShards -= s.cost;
+                  await NativeBridge.setInt('total_shards', _engine.totalShards);
+                  await p.saveUnlockSkin(i);
+                  p.selectedSkinIdx = i;
+                  await NativeBridge.setInt('selected_skin', i);
+                  NativeBridge.playSound('unlock');
+                }
+                setSheetState(() {});
+                if (mounted) setState(() {});
+              },
+            );
+          })
+        else if (category == 2)
+          ...List.generate(trailStyles.length, (i) {
+            final tr = trailStyles[i];
+            final unlocked = p.unlockedTrails.contains(i);
+            final selected = p.selectedTrailIdx == i;
+            return _shopTile(
+              t: t,
+              title: tr.name,
+              subtitle: tr.desc,
+              cost: tr.cost,
+              unlocked: unlocked,
+              selected: selected,
+              onTap: () async {
+                if (unlocked) {
+                  p.selectedTrailIdx = i;
+                  await NativeBridge.setInt('selected_trail', i);
+                  NativeBridge.playSound('shard');
+                } else if (_engine.totalShards >= tr.cost) {
+                  _engine.totalShards -= tr.cost;
+                  await NativeBridge.setInt('total_shards', _engine.totalShards);
+                  await p.saveUnlockTrail(i);
+                  p.selectedTrailIdx = i;
+                  await NativeBridge.setInt('selected_trail', i);
+                  NativeBridge.playSound('unlock');
+                }
+                setSheetState(() {});
+                if (mounted) setState(() {});
+              },
+            );
+          })
+        else if (category == 3)
+          ...List.generate(nodeStyles.length, (i) {
+            final ns = nodeStyles[i];
+            final unlocked = p.unlockedNodes.contains(i);
+            final selected = p.selectedNodeIdx == i;
+            return _shopTile(
+              t: t,
+              title: ns.name,
+              subtitle: ns.desc,
+              cost: ns.cost,
+              unlocked: unlocked,
+              selected: selected,
+              onTap: () async {
+                if (unlocked) {
+                  p.selectedNodeIdx = i;
+                  await NativeBridge.setInt('selected_node', i);
+                  NativeBridge.playSound('shard');
+                } else if (_engine.totalShards >= ns.cost) {
+                  _engine.totalShards -= ns.cost;
+                  await NativeBridge.setInt('total_shards', _engine.totalShards);
+                  await p.saveUnlockNode(i);
+                  p.selectedNodeIdx = i;
+                  await NativeBridge.setInt('selected_node', i);
+                  NativeBridge.playSound('unlock');
+                }
+                setSheetState(() {});
+                if (mounted) setState(() {});
+              },
+            );
+          })
+        else
+          ...List.generate(impactStyles.length, (i) {
+            final imp = impactStyles[i];
+            final unlocked = p.unlockedImpacts.contains(i);
+            final selected = p.selectedImpactIdx == i;
+            return _shopTile(
+              t: t,
+              title: imp.name,
+              subtitle: imp.desc,
+              cost: imp.cost,
+              unlocked: unlocked,
+              selected: selected,
+              onTap: () async {
+                if (unlocked) {
+                  p.selectedImpactIdx = i;
+                  await NativeBridge.setInt('selected_impact', i);
+                  NativeBridge.playSound('shard');
+                } else if (_engine.totalShards >= imp.cost) {
+                  _engine.totalShards -= imp.cost;
+                  await NativeBridge.setInt('total_shards', _engine.totalShards);
+                  await p.saveUnlockImpact(i);
+                  p.selectedImpactIdx = i;
+                  await NativeBridge.setInt('selected_impact', i);
+                  NativeBridge.playSound('unlock');
+                }
+                setSheetState(() {});
+                if (mounted) setState(() {});
+              },
+            );
+          }),
       ],
     );
   }
@@ -1270,9 +1426,11 @@ class _GameScreenState extends State<GameScreen>
   Widget _shopTile({
     required GameTheme t,
     required String title,
+    required String subtitle,
     required int cost,
     required bool unlocked,
     required bool selected,
+    Widget? leading,
     required VoidCallback onTap,
   }) {
     final canAfford = _engine.totalShards >= cost;
@@ -1280,29 +1438,47 @@ class _GameScreenState extends State<GameScreen>
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 50),
+        constraints: const BoxConstraints(minHeight: 54),
         margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: selected
               ? t.primary.withValues(alpha: 0.10)
               : t.ink.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: selected ? t.primary : t.ink.withValues(alpha: 0.1),
           ),
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              title,
-              style: TextStyle(
-                color: t.ink,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
+            if (leading != null) ...[
+              leading,
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: t.ink,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: t.ink.withValues(alpha: 0.55),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
               ),
             ),
+            const SizedBox(width: 8),
             if (selected)
               Text(
                 'SEÇİLİ',

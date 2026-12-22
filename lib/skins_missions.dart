@@ -1,17 +1,54 @@
 import 'native_bridge.dart';
 
-enum OrbSkinType { classic, star, diamond, nova }
+enum OrbSkinType {
+  classic,
+  star,
+  diamond,
+  nova,
+  saturn,
+  hexagon,
+  atomic,
+  solarCrown,
+}
 
-enum TrailStyleType { classic, lightning, pixel, rainbow }
+enum TrailStyleType {
+  classic,
+  lightning,
+  pixel,
+  rainbow,
+  stardust,
+  flame,
+  helix,
+  prismRibbon,
+}
+
+enum NodeStyleType {
+  watchwork,
+  compass,
+  hexSeal,
+  clockGear,
+  mandala,
+  astrolabe,
+}
+
+enum ImpactStyleType {
+  classicRing,
+  hexPulse,
+  starburst,
+  doubleResonance,
+  supernovaRays,
+}
 
 class OrbSkin {
   final OrbSkinType type;
   final String name;
+  final String desc;
   final int cost;
 
   const OrbSkin({
     required this.type,
     required this.name,
+    required this.desc,
     required this.cost,
   });
 }
@@ -19,27 +56,82 @@ class OrbSkin {
 class TrailStyle {
   final TrailStyleType type;
   final String name;
+  final String desc;
   final int cost;
 
   const TrailStyle({
     required this.type,
     required this.name,
+    required this.desc,
+    required this.cost,
+  });
+}
+
+class NodeStyle {
+  final NodeStyleType type;
+  final String name;
+  final String desc;
+  final int cost;
+
+  const NodeStyle({
+    required this.type,
+    required this.name,
+    required this.desc,
+    required this.cost,
+  });
+}
+
+class ImpactStyle {
+  final ImpactStyleType type;
+  final String name;
+  final String desc;
+  final int cost;
+
+  const ImpactStyle({
+    required this.type,
+    required this.name,
+    required this.desc,
     required this.cost,
   });
 }
 
 const List<OrbSkin> orbSkins = [
-  OrbSkin(type: OrbSkinType.classic, name: 'Klasik Küre', cost: 0),
-  OrbSkin(type: OrbSkinType.star, name: 'Yıldız Çekirdek', cost: 85),
-  OrbSkin(type: OrbSkinType.diamond, name: 'Kristal Prizma', cost: 200),
-  OrbSkin(type: OrbSkinType.nova, name: 'Süper Nova', cost: 420),
+  OrbSkin(type: OrbSkinType.classic, name: 'Klasik Küre', desc: 'Parlak cam küre', cost: 0),
+  OrbSkin(type: OrbSkinType.star, name: 'Yıldız Çekirdek', desc: 'Dönen 8 köşeli yıldız', cost: 85),
+  OrbSkin(type: OrbSkinType.diamond, name: 'Kristal Prizma', desc: 'Keskin elmas form', cost: 170),
+  OrbSkin(type: OrbSkinType.nova, name: 'Süper Nova', desc: 'Obsidyen çerçeveli çekirdek', cost: 280),
+  OrbSkin(type: OrbSkinType.saturn, name: 'Halkalı Satürn', desc: 'Eğik altın yörünge halkalı', cost: 420),
+  OrbSkin(type: OrbSkinType.hexagon, name: 'Altıgen Çekirdek', desc: 'Dönen geometrik mühür', cost: 600),
+  OrbSkin(type: OrbSkinType.atomic, name: 'Atomik Çekirdek', desc: 'Çift elektron yörüngeli', cost: 850),
+  OrbSkin(type: OrbSkinType.solarCrown, name: 'Güneş Tacı', desc: '12 ışınlı kraliyet çekirdeği', cost: 1200),
 ];
 
 const List<TrailStyle> trailStyles = [
-  TrailStyle(type: TrailStyleType.classic, name: 'Neon İz', cost: 0),
-  TrailStyle(type: TrailStyleType.lightning, name: 'Yıldırım', cost: 110),
-  TrailStyle(type: TrailStyleType.pixel, name: 'Piksel Akışı', cost: 260),
-  TrailStyle(type: TrailStyleType.rainbow, name: 'Gökkuşağı', cost: 480),
+  TrailStyle(type: TrailStyleType.classic, name: 'İpek Şerit', desc: 'Yumuşak mürekkep-altın iz', cost: 0),
+  TrailStyle(type: TrailStyleType.lightning, name: 'Yıldırım', desc: 'Kırıklı elektrik arkı', cost: 110),
+  TrailStyle(type: TrailStyleType.pixel, name: 'Piksel Akışı', desc: 'Retro geometrik kareler', cost: 220),
+  TrailStyle(type: TrailStyleType.rainbow, name: 'Gökkuşağı', desc: 'Akışkan spektrum şeridi', cost: 360),
+  TrailStyle(type: TrailStyleType.stardust, name: 'Yıldız Tozu', desc: 'Parıltılı ışıltı kristalleri', cost: 520),
+  TrailStyle(type: TrailStyleType.flame, name: 'Plazma Alevi', desc: 'Titreşen kor alevi izi', cost: 720),
+  TrailStyle(type: TrailStyleType.helix, name: 'Çift Sarmal', desc: 'Birbirine dolanan DNA izi', cost: 980),
+  TrailStyle(type: TrailStyleType.prismRibbon, name: 'Prizma Şeridi', desc: 'Çok katmanlı efsanevi iz', cost: 1350),
+];
+
+const List<NodeStyle> nodeStyles = [
+  NodeStyle(type: NodeStyleType.watchwork, name: 'Saat Kadranı', desc: 'Klasik kronometre çizgileri', cost: 0),
+  NodeStyle(type: NodeStyleType.compass, name: 'Pusula Yıldızı', desc: '4 yönlü pirinç pusula', cost: 180),
+  NodeStyle(type: NodeStyleType.hexSeal, name: 'Altıgen Mühür', desc: 'Geometrik obsidyen disk', cost: 360),
+  NodeStyle(type: NodeStyleType.clockGear, name: 'Çark Mekanizması', desc: 'Dönen metalik dişli çark', cost: 600),
+  NodeStyle(type: NodeStyleType.mandala, name: 'Lotus Mandalası', desc: 'İnce geometrik yaprak halkası', cost: 900),
+  NodeStyle(type: NodeStyleType.astrolabe, name: 'Kozmik Usturlab', desc: 'Ters dönen çift usturlab', cost: 1300),
+];
+
+const List<ImpactStyle> impactStyles = [
+  ImpactStyle(type: ImpactStyleType.classicRing, name: 'Klasik Halka', desc: 'Yumuşak dairesel dalga', cost: 0),
+  ImpactStyle(type: ImpactStyleType.hexPulse, name: 'Altıgen Dalga', desc: 'Genişleyen altıgen şok', cost: 200),
+  ImpactStyle(type: ImpactStyleType.starburst, name: 'Yıldız Patlaması', desc: '8 köşeli yıldız şoku', cost: 450),
+  ImpactStyle(type: ImpactStyleType.doubleResonance, name: 'Çift Rezonans', desc: 'İç içe metalik şok halkaları', cost: 750),
+  ImpactStyle(type: ImpactStyleType.supernovaRays, name: 'Süpernova Halesi', desc: 'Işınlı üçlü kraliyet şoku', cost: 1150),
 ];
 
 enum MissionKind {
@@ -116,8 +208,13 @@ class PersistentProfile {
   Set<int> unlockedThemes = {0};
   Set<int> unlockedSkins = {0};
   Set<int> unlockedTrails = {0};
+  Set<int> unlockedNodes = {0};
+  Set<int> unlockedImpacts = {0};
+
   int selectedSkinIdx = 0;
   int selectedTrailIdx = 0;
+  int selectedNodeIdx = 0;
+  int selectedImpactIdx = 0;
 
   int totalGames = 0;
   int totalLaunches = 0;
@@ -134,6 +231,8 @@ class PersistentProfile {
   Future<void> load() async {
     selectedSkinIdx = await NativeBridge.getInt('selected_skin');
     selectedTrailIdx = await NativeBridge.getInt('selected_trail');
+    selectedNodeIdx = await NativeBridge.getInt('selected_node');
+    selectedImpactIdx = await NativeBridge.getInt('selected_impact');
     totalGames = await NativeBridge.getInt('stat_games');
     totalLaunches = await NativeBridge.getInt('stat_launches');
     totalShieldsSmashed = await NativeBridge.getInt('stat_smashed');
@@ -142,29 +241,16 @@ class PersistentProfile {
     missionIndex = await NativeBridge.getInt('mission_idx');
     missionProgress = await NativeBridge.getInt('mission_prog');
 
-    final themesStr = await NativeBridge.getString('unlocked_themes', defaultValue: '0');
-    unlockedThemes = themesStr
-        .split(',')
-        .where((e) => e.isNotEmpty)
-        .map((e) => int.tryParse(e) ?? 0)
-        .toSet()
-      ..add(0);
-
-    final skinsStr = await NativeBridge.getString('unlocked_skins', defaultValue: '0');
-    unlockedSkins = skinsStr
-        .split(',')
-        .where((e) => e.isNotEmpty)
-        .map((e) => int.tryParse(e) ?? 0)
-        .toSet()
-      ..add(0);
-
-    final trailsStr = await NativeBridge.getString('unlocked_trails', defaultValue: '0');
-    unlockedTrails = trailsStr
-        .split(',')
-        .where((e) => e.isNotEmpty)
-        .map((e) => int.tryParse(e) ?? 0)
-        .toSet()
-      ..add(0);
+    unlockedThemes = _parseSet(
+        await NativeBridge.getString('unlocked_themes', defaultValue: '0'));
+    unlockedSkins = _parseSet(
+        await NativeBridge.getString('unlocked_skins', defaultValue: '0'));
+    unlockedTrails = _parseSet(
+        await NativeBridge.getString('unlocked_trails', defaultValue: '0'));
+    unlockedNodes = _parseSet(
+        await NativeBridge.getString('unlocked_nodes', defaultValue: '0'));
+    unlockedImpacts = _parseSet(
+        await NativeBridge.getString('unlocked_impacts', defaultValue: '0'));
 
     final topStr = await NativeBridge.getString('top_scores', defaultValue: '');
     topScores = topStr
@@ -172,6 +258,15 @@ class PersistentProfile {
         .where((e) => e.isNotEmpty)
         .map((e) => int.tryParse(e) ?? 0)
         .toList();
+  }
+
+  Set<int> _parseSet(String raw) {
+    return raw
+        .split(',')
+        .where((e) => e.isNotEmpty)
+        .map((e) => int.tryParse(e) ?? 0)
+        .toSet()
+      ..add(0);
   }
 
   Future<void> saveUnlockTheme(int idx) async {
@@ -187,6 +282,16 @@ class PersistentProfile {
   Future<void> saveUnlockTrail(int idx) async {
     unlockedTrails.add(idx);
     await NativeBridge.setString('unlocked_trails', unlockedTrails.join(','));
+  }
+
+  Future<void> saveUnlockNode(int idx) async {
+    unlockedNodes.add(idx);
+    await NativeBridge.setString('unlocked_nodes', unlockedNodes.join(','));
+  }
+
+  Future<void> saveUnlockImpact(int idx) async {
+    unlockedImpacts.add(idx);
+    await NativeBridge.setString('unlocked_impacts', unlockedImpacts.join(','));
   }
 
   Future<void> saveStats() async {

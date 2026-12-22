@@ -20,7 +20,7 @@ class GamePainter extends CustomPainter {
     double toScreenX(double wx) => wx * scale;
     double toScreenY(double wy) => size.height * 0.72 - (wy - engine.camY) * scale;
 
-    // 1. Porcelain / Obsidian studio background
+    // 1. Studio / Theme background gradient
     final bgRect = Offset.zero & size;
     final feverPulse =
         engine.isFever ? (0.08 + 0.05 * sin(engine.time * 10)) : 0.0;
@@ -31,7 +31,8 @@ class GamePainter extends CustomPainter {
       theme.isLight ? const Color(0xFFE4E7F2) : const Color(0xFF1A1E33),
       slowTint,
     )!;
-    final bottomColor = Color.lerp(theme.bgBottom, theme.primary, feverPulse * 0.45)!;
+    final bottomColor =
+        Color.lerp(theme.bgBottom, theme.primary, feverPulse * 0.45)!;
 
     canvas.drawRect(
       bgRect,
@@ -50,7 +51,7 @@ class GamePainter extends CustomPainter {
       canvas.translate(dx, dy);
     }
 
-    // 2. Diagonal studio light shafts, parallax architectural plinths & dust
+    // 2. Theme-specific Atmosphere (Studio / Petals / Grid / Aurora / Royal Gold / Prism)
     _drawStudioAtmosphere(canvas, size, scale, logicalH);
 
     // 3. Record line
@@ -64,25 +65,29 @@ class GamePainter extends CustomPainter {
     // 4. Clean architectural side rails
     _drawWalls(canvas, size, scale);
 
-    // 5. Shockwaves
+    // 5. Shockwaves (5 custom impact styles)
+    final impactStyle = impactStyles[
+            engine.profile.selectedImpactIdx.clamp(0, impactStyles.length - 1)]
+        .type;
     for (final sw in engine.shockwaves) {
-      final alpha = (sw.life / sw.maxLife).clamp(0.0, 1.0);
-      final p = Paint()
-        ..color = sw.color.withValues(alpha: alpha * 0.65)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = (2.2 * alpha + 0.6) * scale;
-      canvas.drawCircle(
-        Offset(toScreenX(sw.x), toScreenY(sw.y)),
-        sw.radius * scale,
-        p,
+      _drawShockwave(
+        canvas,
+        sw,
+        toScreenX(sw.x),
+        toScreenY(sw.y),
+        scale,
+        impactStyle,
       );
     }
 
-    // 6. Tactile Watchwork Nodes (with kinetic recoil offset)
+    // 6. Tactile Nodes (6 custom node designs + kinetic recoil)
+    final nodeStyle = nodeStyles[
+            engine.profile.selectedNodeIdx.clamp(0, nodeStyles.length - 1)]
+        .type;
     for (final node in engine.nodes) {
       final sy = toScreenY(node.y + node.recoilY);
       if (sy < -150 || sy > size.height + 150) continue;
-      _drawNode(canvas, node, toScreenX(node.x + node.recoilX), sy, scale);
+      _drawNode(canvas, node, toScreenX(node.x + node.recoilX), sy, scale, nodeStyle);
     }
 
     // 7. Faceted Crystal Shards
@@ -101,7 +106,7 @@ class GamePainter extends CustomPainter {
       _drawPowerUp(canvas, pu, toScreenX(pu.x), sy, scale);
     }
 
-    // 9. Crisp dotted aim trajectory
+    // 9. Slingshot drag-aim trajectory & bowstring
     if (engine.isOrbiting && engine.state != GameState.gameOver) {
       _drawAimPreview(canvas, scale, toScreenX, toScreenY);
     }
@@ -136,7 +141,7 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 10. Silky Ribbon Trail & Tactile Orb
+    // 10. Trail (8 styles) & Tactile Orb (8 skins)
     if (engine.state != GameState.gameOver) {
       _drawTrail(canvas, scale, toScreenX, toScreenY);
       _drawOrb(canvas, toScreenX(engine.orbX), toScreenY(engine.orbY), scale);
@@ -152,7 +157,7 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 12. Translucent Glass-Coral Wave Tide
+    // 12. Translucent Glass Wave Tide
     if (engine.state != GameState.menu) {
       _drawGlassWaveTide(canvas, size, scale, toScreenY(engine.tideY));
     }
@@ -194,16 +199,28 @@ class GamePainter extends CustomPainter {
     double scale,
     double logicalH,
   ) {
-    // Soft diagonal studio light shafts
+    // Diagonal studio light shafts (prismatic for Cosmic Prism!)
     canvas.save();
     canvas.translate(size.width * 0.15, -size.height * 0.1);
     canvas.rotate(-0.52);
-    final shaftColor = theme.isLight ? Colors.white : theme.accent;
-    final shaftAlpha = theme.isLight ? 0.32 : 0.045;
     for (int i = 0; i < 3; i++) {
       final left = i * 135.0 * scale;
       final w = (58.0 + (i % 2) * 34.0) * scale;
       final rect = Rect.fromLTWH(left, -100, w, size.height * 1.8);
+      Color shaftColor = theme.isLight ? Colors.white : theme.accent;
+      double shaftAlpha = theme.isLight ? 0.30 : 0.05;
+      if (theme.atmosphere == ThemeAtmosphere.prism) {
+        shaftColor = HSVColor.fromAHSV(
+          1.0,
+          (i * 90.0 + engine.time * 28.0) % 360,
+          0.65,
+          1.0,
+        ).toColor();
+        shaftAlpha = theme.isLight ? 0.14 : 0.08;
+      } else if (theme.atmosphere == ThemeAtmosphere.royalGold) {
+        shaftColor = theme.gold;
+        shaftAlpha = theme.isLight ? 0.12 : 0.07;
+      }
       canvas.drawRect(
         rect,
         Paint()
@@ -220,12 +237,36 @@ class GamePainter extends CustomPainter {
     }
     canvas.restore();
 
-    // Subtle parallax architectural drafting lines
+    // Aurora curtains for Aurora Borealis
+    if (theme.atmosphere == ThemeAtmosphere.aurora) {
+      for (int band = 0; band < 2; band++) {
+        final baseY = size.height * (0.24 + band * 0.26);
+        final path = Path()..moveTo(0, baseY);
+        for (double x = 0; x <= size.width; x += 24) {
+          final y = baseY +
+              sin(x * 0.015 + engine.time * (0.8 + band * 0.4) + band) *
+                  28 *
+                  scale;
+          path.lineTo(x, y);
+        }
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = (band == 0 ? theme.primary : theme.secondary)
+                .withValues(alpha: theme.isLight ? 0.14 : 0.16)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 36 * scale
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 22 * scale),
+        );
+      }
+    }
+
+    // Parallax architectural lines (and vertical grid lines for grid atmosphere)
     final linePaint = Paint()
-      ..color = theme.ink.withValues(alpha: theme.isLight ? 0.045 : 0.05)
+      ..color = theme.ink.withValues(alpha: theme.isLight ? 0.045 : 0.055)
       ..strokeWidth = 1.0;
 
-    final spacing = 110.0;
+    final spacing = theme.atmosphere == ThemeAtmosphere.grid ? 75.0 : 110.0;
     final offsetY = (engine.camY * 0.22) % spacing;
     for (double wy = -spacing; wy < logicalH + spacing; wy += spacing) {
       final sy = size.height - (wy - offsetY) * scale;
@@ -235,24 +276,165 @@ class GamePainter extends CustomPainter {
         linePaint,
       );
     }
+    if (theme.atmosphere == ThemeAtmosphere.grid) {
+      for (double wx = 80; wx < GameEngine.logicalWidth; wx += 80) {
+        canvas.drawLine(
+          Offset(wx * scale, 0),
+          Offset(wx * scale, size.height),
+          linePaint,
+        );
+      }
+    }
 
-    // Minimal floating ambient specks (dust motes in studio light)
+    // Ambient specks / drifting petals / golden bokeh
     for (final star in engine.stars) {
       final syRaw = (star.y - engine.camY * star.speed) % (logicalH + 100);
       final sy = size.height -
           ((syRaw < 0 ? syRaw + logicalH + 100 : syRaw) - 50) * scale;
-      final sx = star.x * scale;
-      final shimmer = 0.5 + 0.5 * sin(engine.time * 2.0 + star.x);
-      final dotColor = theme.isLight ? theme.accent : Colors.white;
-      canvas.drawCircle(
-        Offset(sx, sy),
-        star.size * 0.9 * scale,
-        Paint()
-          ..color = dotColor.withValues(
-            alpha: star.alpha * shimmer * (theme.isLight ? 0.28 : 0.45),
+      final driftX = theme.atmosphere == ThemeAtmosphere.petals
+          ? sin(engine.time * 1.4 + star.y) * 14 * scale
+          : 0.0;
+      final sx = star.x * scale + driftX;
+      final shimmer = 0.5 + 0.5 * sin(engine.time * 2.2 + star.x);
+
+      if (theme.atmosphere == ThemeAtmosphere.petals) {
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(engine.time * 0.9 + star.x);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: star.size * 3.4 * scale,
+            height: star.size * 1.7 * scale,
           ),
-      );
+          Paint()
+            ..color = theme.primary.withValues(alpha: star.alpha * 0.26 * shimmer),
+        );
+        canvas.restore();
+      } else if (theme.atmosphere == ThemeAtmosphere.royalGold) {
+        canvas.drawCircle(
+          Offset(sx, sy),
+          star.size * 2.1 * scale,
+          Paint()
+            ..color = theme.gold.withValues(alpha: star.alpha * 0.25 * shimmer)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2 * scale),
+        );
+      } else if (theme.atmosphere == ThemeAtmosphere.prism) {
+        final col = HSVColor.fromAHSV(
+          1.0,
+          (star.x * 2 + engine.time * 40) % 360,
+          0.75,
+          1.0,
+        ).toColor();
+        canvas.drawCircle(
+          Offset(sx, sy),
+          star.size * 1.3 * scale,
+          Paint()..color = col.withValues(alpha: star.alpha * 0.38 * shimmer),
+        );
+      } else {
+        final dotColor = theme.isLight ? theme.accent : Colors.white;
+        canvas.drawCircle(
+          Offset(sx, sy),
+          star.size * 0.9 * scale,
+          Paint()
+            ..color = dotColor.withValues(
+              alpha: star.alpha * shimmer * (theme.isLight ? 0.28 : 0.45),
+            ),
+        );
+      }
     }
+  }
+
+  void _drawShockwave(
+    Canvas canvas,
+    Shockwave sw,
+    double sx,
+    double sy,
+    double scale,
+    ImpactStyleType style,
+  ) {
+    final alpha = (sw.life / sw.maxLife).clamp(0.0, 1.0);
+    final r = sw.radius * scale;
+    final strokeW = (2.3 * alpha + 0.6) * scale;
+    final p = Paint()
+      ..color = sw.color.withValues(alpha: alpha * 0.7)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeW;
+
+    switch (style) {
+      case ImpactStyleType.hexPulse:
+        final path = _polygonPath(sx, sy, r, 6, engine.time * 0.8);
+        canvas.drawPath(path, p);
+        break;
+      case ImpactStyleType.starburst:
+        final path = Path();
+        for (int i = 0; i < 16; i++) {
+          final rad = i.isEven ? r : r * 0.72;
+          final a = i * pi / 8 + engine.time * 0.6;
+          final px = sx + cos(a) * rad;
+          final py = sy + sin(a) * rad;
+          if (i == 0) {
+            path.moveTo(px, py);
+          } else {
+            path.lineTo(px, py);
+          }
+        }
+        path.close();
+        canvas.drawPath(path, p);
+        break;
+      case ImpactStyleType.doubleResonance:
+        canvas.drawCircle(Offset(sx, sy), r, p);
+        canvas.drawCircle(
+          Offset(sx, sy),
+          r * 0.72,
+          Paint()
+            ..color = theme.gold.withValues(alpha: alpha * 0.55)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeW * 0.75,
+        );
+        break;
+      case ImpactStyleType.supernovaRays:
+        canvas.drawCircle(Offset(sx, sy), r, p);
+        canvas.drawCircle(
+          Offset(sx, sy),
+          r * 0.78,
+          Paint()
+            ..color = theme.gold.withValues(alpha: alpha * 0.65)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeW * 0.7,
+        );
+        for (int i = 0; i < 8; i++) {
+          final a = i * pi / 4 + engine.time * 0.5;
+          canvas.drawLine(
+            Offset(sx + cos(a) * r * 0.75, sy + sin(a) * r * 0.75),
+            Offset(sx + cos(a) * r * 1.12, sy + sin(a) * r * 1.12),
+            Paint()
+              ..color = theme.gold.withValues(alpha: alpha * 0.75)
+              ..strokeWidth = 1.6 * scale
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+        break;
+      case ImpactStyleType.classicRing:
+        canvas.drawCircle(Offset(sx, sy), r, p);
+        break;
+    }
+  }
+
+  Path _polygonPath(double cx, double cy, double r, int sides, double rot) {
+    final path = Path();
+    for (int i = 0; i < sides; i++) {
+      final a = rot + i * (2 * pi / sides);
+      final x = cx + cos(a) * r;
+      final y = cy + sin(a) * r;
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    return path;
   }
 
   void _drawRecordLine(Canvas canvas, Size size, double scale, double ry) {
@@ -297,6 +479,7 @@ class GamePainter extends CustomPainter {
     double sx,
     double sy,
     double scale,
+    NodeStyleType nodeStyle,
   ) {
     final isCurrent = node == engine.currentNode && engine.isOrbiting;
     final capR = node.currentCaptureRadius(engine.time) * scale;
@@ -330,7 +513,6 @@ class GamePainter extends CustomPainter {
       ringAccent = const Color(0xFFE86A24);
     }
 
-    // Gravity pull field
     if (node.type == NodeType.gravity) {
       final pullR = capR * (2.05 + 0.18 * sin(engine.time * 3.5));
       canvas.drawCircle(
@@ -343,7 +525,7 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 1. Outer precision dashed orbit/capture ring
+    // Outer precision dashed capture ring
     _drawDashedCircle(
       canvas,
       center,
@@ -356,15 +538,17 @@ class GamePainter extends CustomPainter {
       dashCount: 32,
     );
 
-    // 4 architectural cardinal crosshair ticks outside capture ring
+    // 4 architectural cardinal ticks
     final tickPaint = Paint()
       ..color = theme.ink.withValues(alpha: 0.24)
       ..strokeWidth = 1.1 * scale;
     for (int i = 0; i < 4; i++) {
       final a = i * pi / 2;
-      final p1 = Offset(sx + cos(a) * (capR + 2 * scale), sy + sin(a) * (capR + 2 * scale));
-      final p2 = Offset(sx + cos(a) * (capR + 7 * scale), sy + sin(a) * (capR + 7 * scale));
-      canvas.drawLine(p1, p2, tickPaint);
+      canvas.drawLine(
+        Offset(sx + cos(a) * (capR + 2 * scale), sy + sin(a) * (capR + 2 * scale)),
+        Offset(sx + cos(a) * (capR + 7 * scale), sy + sin(a) * (capR + 7 * scale)),
+        tickPaint,
+      );
     }
 
     // Subtle orbit track
@@ -377,7 +561,7 @@ class GamePainter extends CustomPainter {
         ..strokeWidth = 0.9 * scale,
     );
 
-    // 2. Soft ambient drop shadow beneath tactile watchwork disc
+    // Soft ambient drop shadow beneath tactile disc
     canvas.drawCircle(
       Offset(sx + 3.5 * scale, sy + 6.0 * scale),
       discR * 1.02,
@@ -386,49 +570,143 @@ class GamePainter extends CustomPainter {
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 9 * scale),
     );
 
-    // 3. Matte obsidian/ceramic disc body with subtle studio gradient
+    // Matte obsidian/ceramic disc body (hexagonal for hexSeal, circular otherwise)
     final discRect = Rect.fromCircle(center: center, radius: discR);
-    canvas.drawCircle(
-      center,
-      discR,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.lerp(theme.nodeBody, Colors.white, 0.12)!,
-            theme.nodeBody,
-            Color.lerp(theme.nodeBody, Colors.black, 0.25)!,
-          ],
-        ).createShader(discRect),
-    );
+    final bodyPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color.lerp(theme.nodeBody, Colors.white, 0.12)!,
+          theme.nodeBody,
+          Color.lerp(theme.nodeBody, Colors.black, 0.25)!,
+        ],
+      ).createShader(discRect);
 
-    // 4. Brushed metallic bronze/gold outer bezel
-    canvas.drawCircle(
-      center,
-      discR,
-      Paint()
-        ..color = ringAccent.withValues(alpha: 0.92)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = (node.type == NodeType.boss ? 3.2 : 2.1) * scale,
-    );
+    final bezelPaint = Paint()
+      ..color = ringAccent.withValues(alpha: 0.92)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (node.type == NodeType.boss ? 3.2 : 2.1) * scale;
 
-    // Inner precision dial tick ring
-    final tickRingR = discR * 0.80;
-    final dialTickPaint = Paint()
-      ..color = ringAccent.withValues(alpha: 0.48)
-      ..strokeWidth = 0.9 * scale;
-    for (int i = 0; i < 24; i++) {
-      final a = i * (2 * pi / 24);
-      final len = (i % 6 == 0) ? 4.2 * scale : 2.2 * scale;
-      canvas.drawLine(
-        Offset(sx + cos(a) * (tickRingR - len), sy + sin(a) * (tickRingR - len)),
-        Offset(sx + cos(a) * tickRingR, sy + sin(a) * tickRingR),
-        dialTickPaint,
+    if (nodeStyle == NodeStyleType.hexSeal) {
+      final hex = _polygonPath(sx, sy, discR * 1.05, 6, pi / 6);
+      canvas.drawPath(hex, bodyPaint);
+      canvas.drawPath(hex, bezelPaint);
+      final innerHex = _polygonPath(sx, sy, discR * 0.78, 6, pi / 6);
+      canvas.drawPath(
+        innerHex,
+        Paint()
+          ..color = ringAccent.withValues(alpha: 0.45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0 * scale,
       );
+    } else {
+      canvas.drawCircle(center, discR, bodyPaint);
+      canvas.drawCircle(center, discR, bezelPaint);
     }
 
-    // Inner bronze concentric ring (perfect zone boundary)
+    // Node style filigree details
+    switch (nodeStyle) {
+      case NodeStyleType.watchwork:
+        final tickRingR = discR * 0.80;
+        final dialTickPaint = Paint()
+          ..color = ringAccent.withValues(alpha: 0.48)
+          ..strokeWidth = 0.9 * scale;
+        for (int i = 0; i < 24; i++) {
+          final a = i * (2 * pi / 24);
+          final len = (i % 6 == 0) ? 4.2 * scale : 2.2 * scale;
+          canvas.drawLine(
+            Offset(sx + cos(a) * (tickRingR - len), sy + sin(a) * (tickRingR - len)),
+            Offset(sx + cos(a) * tickRingR, sy + sin(a) * tickRingR),
+            dialTickPaint,
+          );
+        }
+        break;
+      case NodeStyleType.compass:
+        final ptrPaint = Paint()..color = ringAccent.withValues(alpha: 0.82);
+        for (int i = 0; i < 4; i++) {
+          final a = i * pi / 2;
+          final tip = Offset(sx + cos(a) * discR * 0.92, sy + sin(a) * discR * 0.92);
+          final left = Offset(
+              sx + cos(a + 0.25) * perfR * 0.9, sy + sin(a + 0.25) * perfR * 0.9);
+          final right = Offset(
+              sx + cos(a - 0.25) * perfR * 0.9, sy + sin(a - 0.25) * perfR * 0.9);
+          final p = Path()
+            ..moveTo(tip.dx, tip.dy)
+            ..lineTo(left.dx, left.dy)
+            ..lineTo(right.dx, right.dy)
+            ..close();
+          canvas.drawPath(p, ptrPaint);
+        }
+        break;
+      case NodeStyleType.clockGear:
+        final rot = engine.time * 0.7 * (node.index.isEven ? 1 : -1);
+        final toothPaint = Paint()
+          ..color = ringAccent.withValues(alpha: 0.85)
+          ..strokeWidth = 3.2 * scale
+          ..strokeCap = StrokeCap.butt;
+        for (int i = 0; i < 12; i++) {
+          final a = rot + i * (2 * pi / 12);
+          canvas.drawLine(
+            Offset(sx + cos(a) * (discR - 1 * scale), sy + sin(a) * (discR - 1 * scale)),
+            Offset(sx + cos(a) * (discR + 4.5 * scale), sy + sin(a) * (discR + 4.5 * scale)),
+            toothPaint,
+          );
+        }
+        break;
+      case NodeStyleType.mandala:
+        final petalPaint = Paint()
+          ..color = ringAccent.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1 * scale;
+        for (int i = 0; i < 8; i++) {
+          final a = i * pi / 4 + engine.time * 0.2;
+          canvas.save();
+          canvas.translate(sx + cos(a) * discR * 0.48, sy + sin(a) * discR * 0.48);
+          canvas.rotate(a);
+          canvas.drawOval(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: discR * 0.58,
+              height: discR * 0.26,
+            ),
+            petalPaint,
+          );
+          canvas.restore();
+        }
+        break;
+      case NodeStyleType.astrolabe:
+        final rot1 = engine.time * 0.8;
+        final rot2 = -engine.time * 1.1;
+        final ap = Paint()
+          ..color = ringAccent.withValues(alpha: 0.65)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2 * scale;
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: discR * 0.82),
+          rot1,
+          pi * 1.35,
+          false,
+          ap,
+        );
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: discR * 0.62),
+          rot2,
+          pi * 1.2,
+          false,
+          ap,
+        );
+        canvas.drawCircle(
+          Offset(sx + cos(rot1) * discR * 0.82, sy + sin(rot1) * discR * 0.82),
+          2.6 * scale,
+          Paint()..color = theme.gold,
+        );
+        break;
+      case NodeStyleType.hexSeal:
+        break;
+    }
+
+    // Inner concentric ring & center cap
     canvas.drawCircle(
       center,
       perfR,
@@ -437,8 +715,6 @@ class GamePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.3 * scale,
     );
-
-    // Center metallic cap
     canvas.drawCircle(
       center,
       perfR * 0.48,
@@ -453,7 +729,6 @@ class GamePainter extends CustomPainter {
       Paint()..color = theme.nodeBody,
     );
 
-    // Timed countdown arc
     if (node.type == NodeType.timed && isCurrent) {
       final frac = (node.timedLeft / node.timedMax).clamp(0.0, 1.0);
       canvas.drawArc(
@@ -469,7 +744,6 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // Reverse twin rotating arcs
     if (node.type == NodeType.reverse) {
       final spin = -engine.time * 2.4;
       final rRect = Rect.fromCircle(center: center, radius: perfR * 0.72);
@@ -482,7 +756,7 @@ class GamePainter extends CustomPainter {
       canvas.drawArc(rRect, spin + pi, 1.1, false, rp);
     }
 
-    // 5. Luminous Vermilion-Coral Laser Hazard Arcs
+    // Luminous Vermilion-Coral Laser Hazard Arcs
     if (node.shieldStarts.isNotEmpty && !node.smashed) {
       final shieldR = capR + 2.5 * scale;
       final rect = Rect.fromCircle(center: center, radius: shieldR);
@@ -538,7 +812,6 @@ class GamePainter extends CustomPainter {
     final cy = sy + bob;
     final r = 9.0 * scale;
 
-    // Soft drop shadow
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(sx + 2 * scale, cy + r + 3 * scale),
@@ -550,7 +823,6 @@ class GamePainter extends CustomPainter {
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 * scale),
     );
 
-    // Left bright facet
     final leftFacet = Path()
       ..moveTo(sx, cy - r)
       ..lineTo(sx - r * 0.62, cy)
@@ -561,7 +833,6 @@ class GamePainter extends CustomPainter {
       Paint()..color = Color.lerp(theme.gold, Colors.white, 0.35)!,
     );
 
-    // Right warm amber facet
     final rightFacet = Path()
       ..moveTo(sx, cy - r)
       ..lineTo(sx + r * 0.62, cy)
@@ -569,7 +840,6 @@ class GamePainter extends CustomPainter {
       ..close();
     canvas.drawPath(rightFacet, Paint()..color = theme.gold);
 
-    // Subtle crisp outline
     final outline = Path()
       ..moveTo(sx, cy - r)
       ..lineTo(sx + r * 0.62, cy)
@@ -649,7 +919,6 @@ class GamePainter extends CustomPainter {
     double Function(double) toScreenX,
     double Function(double) toScreenY,
   ) {
-    // First-shot gentle hint before the player drags for the first time
     if (engine.state == GameState.playing &&
         !engine.hasShotOnce &&
         !engine.isAiming) {
@@ -667,8 +936,8 @@ class GamePainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
       final hintX = toScreenX(engine.currentNode.x) - tp.width / 2;
-      final hintY =
-          toScreenY(engine.currentNode.y) + (engine.currentNode.captureRadius + 24) * scale;
+      final hintY = toScreenY(engine.currentNode.y) +
+          (engine.currentNode.captureRadius + 24) * scale;
       tp.paint(canvas, Offset(hintX, hintY));
       return;
     }
@@ -679,14 +948,13 @@ class GamePainter extends CustomPainter {
     final aimColor = Color.lerp(theme.accent, theme.primary, power)!;
     final orbScreen = Offset(toScreenX(engine.orbX), toScreenY(engine.orbY));
 
-    // Elastic slingshot pull-back band from orb opposite to launch direction
     final speed = engine.aimLaunchSpeed;
     final dirX = engine.aimVx / speed;
     final dirY = engine.aimVy / speed;
     final bandLen = (24.0 + power * 58.0) * scale;
     final pullEnd = Offset(
       orbScreen.dx - dirX * bandLen,
-      orbScreen.dy + dirY * bandLen, // screen Y is inverted
+      orbScreen.dy + dirY * bandLen,
     );
 
     canvas.drawLine(
@@ -706,7 +974,6 @@ class GamePainter extends CustomPainter {
         ..strokeWidth = 1.8 * scale,
     );
 
-    // 12-dot curved trajectory arc with wall bounce prediction
     double px = engine.orbX;
     double py = engine.orbY;
     double vx = engine.aimVx;
@@ -763,38 +1030,140 @@ class GamePainter extends CustomPainter {
           : (engine.combo >= 3
               ? Color.lerp(theme.primary, theme.gold, t)!
               : Color.lerp(theme.ink, theme.accent, t)!);
-      if (style == TrailStyleType.rainbow) {
-        c = HSVColor.fromAHSV(1.0, (i * 18.0 + engine.time * 240) % 360, 0.78, 0.92)
-            .toColor();
-      } else if (style == TrailStyleType.lightning) {
-        c = i.isEven ? theme.primary : theme.gold;
-      }
 
-      if (style == TrailStyleType.pixel) {
-        canvas.drawRect(
-          Rect.fromCenter(center: s1, width: w * 1.1, height: w * 1.1),
-          Paint()..color = c.withValues(alpha: t * 0.5),
-        );
-      } else {
-        // Silky translucent ink-and-gold ribbon segment
-        canvas.drawLine(
-          s0,
-          s1,
-          Paint()
-            ..color = c.withValues(alpha: t * 0.42)
-            ..strokeWidth = w
-            ..strokeCap = StrokeCap.round,
-        );
-        // Inner luminous gold/coral filament
-        canvas.drawLine(
-          s0,
-          s1,
-          Paint()
-            ..color = (engine.isFever ? Colors.white : theme.primary)
-                .withValues(alpha: t * 0.35)
-            ..strokeWidth = w * 0.32
-            ..strokeCap = StrokeCap.round,
-        );
+      switch (style) {
+        case TrailStyleType.pixel:
+          canvas.drawRect(
+            Rect.fromCenter(center: s1, width: w * 1.1, height: w * 1.1),
+            Paint()..color = c.withValues(alpha: t * 0.55),
+          );
+          break;
+        case TrailStyleType.lightning:
+          final jitter = sin(i * 17.0 + engine.time * 40) * 5.0 * t * scale;
+          final perpX = -(s1.dy - s0.dy);
+          final perpY = (s1.dx - s0.dx);
+          final len = sqrt(perpX * perpX + perpY * perpY);
+          final mid = Offset(
+            (s0.dx + s1.dx) * 0.5 + (len > 0.1 ? (perpX / len) * jitter : 0),
+            (s0.dy + s1.dy) * 0.5 + (len > 0.1 ? (perpY / len) * jitter : 0),
+          );
+          canvas.drawLine(
+            s0,
+            mid,
+            Paint()
+              ..color = (i.isEven ? theme.primary : theme.gold)
+                  .withValues(alpha: t * 0.8)
+              ..strokeWidth = (2.2 * t + 0.8) * scale
+              ..strokeCap = StrokeCap.round,
+          );
+          break;
+        case TrailStyleType.stardust:
+          if (i % 2 == 0) {
+            final starR = (2.5 + 3.5 * t) * scale;
+            final sp = Paint()
+              ..color = (i % 4 == 0 ? theme.gold : theme.primary)
+                  .withValues(alpha: t * 0.85)
+              ..strokeWidth = 1.3 * scale;
+            canvas.drawLine(
+              Offset(s1.dx - starR, s1.dy),
+              Offset(s1.dx + starR, s1.dy),
+              sp,
+            );
+            canvas.drawLine(
+              Offset(s1.dx, s1.dy - starR),
+              Offset(s1.dx, s1.dy + starR),
+              sp,
+            );
+          }
+          break;
+        case TrailStyleType.flame:
+          final fc = Color.lerp(theme.danger, theme.gold, t)!;
+          final fJitter = sin(i * 9.0 + engine.time * 24) * 3.0 * (1 - t) * scale;
+          canvas.drawCircle(
+            Offset(s1.dx + fJitter, s1.dy),
+            w * 0.62,
+            Paint()..color = fc.withValues(alpha: t * 0.58),
+          );
+          break;
+        case TrailStyleType.helix:
+          final dx = s1.dx - s0.dx;
+          final dy = s1.dy - s0.dy;
+          final len = sqrt(dx * dx + dy * dy);
+          if (len > 0.1) {
+            final nx = -dy / len;
+            final ny = dx / len;
+            final wave = sin(i * 0.65 + engine.time * 12) * 7.5 * t * scale;
+            canvas.drawCircle(
+              Offset(s1.dx + nx * wave, s1.dy + ny * wave),
+              w * 0.35,
+              Paint()..color = theme.primary.withValues(alpha: t * 0.7),
+            );
+            canvas.drawCircle(
+              Offset(s1.dx - nx * wave, s1.dy - ny * wave),
+              w * 0.35,
+              Paint()..color = theme.gold.withValues(alpha: t * 0.7),
+            );
+          }
+          break;
+        case TrailStyleType.rainbow:
+          final rc = HSVColor.fromAHSV(
+            1.0,
+            (i * 18.0 + engine.time * 240) % 360,
+            0.8,
+            0.95,
+          ).toColor();
+          canvas.drawLine(
+            s0,
+            s1,
+            Paint()
+              ..color = rc.withValues(alpha: t * 0.6)
+              ..strokeWidth = w
+              ..strokeCap = StrokeCap.round,
+          );
+          break;
+        case TrailStyleType.prismRibbon:
+          final pc = HSVColor.fromAHSV(
+            1.0,
+            (i * 12.0 + engine.time * 180) % 360,
+            0.65,
+            1.0,
+          ).toColor();
+          canvas.drawLine(
+            s0,
+            s1,
+            Paint()
+              ..color = pc.withValues(alpha: t * 0.45)
+              ..strokeWidth = w * 1.15
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            s0,
+            s1,
+            Paint()
+              ..color = Colors.white.withValues(alpha: t * 0.65)
+              ..strokeWidth = w * 0.35
+              ..strokeCap = StrokeCap.round,
+          );
+          break;
+        case TrailStyleType.classic:
+          canvas.drawLine(
+            s0,
+            s1,
+            Paint()
+              ..color = c.withValues(alpha: t * 0.42)
+              ..strokeWidth = w
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            s0,
+            s1,
+            Paint()
+              ..color = (engine.isFever ? Colors.white : theme.primary)
+                  .withValues(alpha: t * 0.35)
+              ..strokeWidth = w * 0.32
+              ..strokeCap = StrokeCap.round,
+          );
+          break;
       }
     }
   }
@@ -806,7 +1175,6 @@ class GamePainter extends CustomPainter {
             engine.profile.selectedSkinIdx.clamp(0, orbSkins.length - 1)]
         .type;
 
-    // Shield ring
     if (engine.hasShield) {
       canvas.drawCircle(
         Offset(sx, sy),
@@ -818,7 +1186,6 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // Soft tactile drop shadow
     canvas.drawCircle(
       Offset(sx + 2 * scale, sy + 4 * scale),
       r * 1.05,
@@ -827,7 +1194,6 @@ class GamePainter extends CustomPainter {
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale),
     );
 
-    // Warm radiant halo (scales dramatically with combo)
     final comboLvl = min(engine.combo, 8);
     final haloScale = 1.65 + comboLvl * 0.16;
     final haloColor = comboLvl >= 5 ? theme.gold : orbColor;
@@ -835,11 +1201,12 @@ class GamePainter extends CustomPainter {
       Offset(sx, sy),
       r * haloScale,
       Paint()
-        ..color = haloColor.withValues(alpha: (0.42 + comboLvl * 0.04).clamp(0.0, 0.78))
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, (10 + comboLvl * 1.4) * scale),
+        ..color =
+            haloColor.withValues(alpha: (0.42 + comboLvl * 0.04).clamp(0.0, 0.78))
+        ..maskFilter =
+            MaskFilter.blur(BlurStyle.normal, (10 + comboLvl * 1.4) * scale),
     );
 
-    // Spinning energy halo ring at combo >= 3
     if (engine.combo >= 3) {
       final spinR = r * (1.55 + 0.12 * sin(engine.time * 10));
       final spinRect = Rect.fromCircle(center: Offset(sx, sy), radius: spinR);
@@ -854,8 +1221,7 @@ class GamePainter extends CustomPainter {
       canvas.drawArc(spinRect, a + pi, 1.3, false, spinPaint);
     }
 
-    // Apply fluid squash & stretch along motion heading
-    final stretch = engine.orbStretch.clamp(0.72, 1.42);
+    final stretch = engine.orbStretch.clamp(0.68, 1.44);
     final squash = 1.0 / sqrt(stretch);
     canvas.save();
     canvas.translate(sx, sy);
@@ -863,59 +1229,129 @@ class GamePainter extends CustomPainter {
     canvas.scale(stretch, squash);
     canvas.translate(-sx, -sy);
 
-    if (skin == OrbSkinType.diamond) {
-      final path = Path()
-        ..moveTo(sx, sy - r * 1.25)
-        ..lineTo(sx + r * 1.05, sy)
-        ..lineTo(sx, sy + r * 1.25)
-        ..lineTo(sx - r * 1.05, sy)
-        ..close();
-      canvas.drawPath(path, Paint()..color = orbColor);
-      canvas.drawCircle(
-        Offset(sx - r * 0.2, sy - r * 0.2),
-        r * 0.38,
-        Paint()..color = Colors.white.withValues(alpha: 0.9),
-      );
-    } else if (skin == OrbSkinType.star) {
-      final path = Path();
-      for (int i = 0; i < 8; i++) {
-        final rad = i.isEven ? r * 1.32 : r * 0.55;
-        final a = i * pi / 4 + engine.time * 3.0;
-        final px = sx + cos(a) * rad;
-        final py = sy + sin(a) * rad;
-        if (i == 0) {
-          path.moveTo(px, py);
-        } else {
-          path.lineTo(px, py);
+    switch (skin) {
+      case OrbSkinType.diamond:
+        final path = Path()
+          ..moveTo(sx, sy - r * 1.25)
+          ..lineTo(sx + r * 1.05, sy)
+          ..lineTo(sx, sy + r * 1.25)
+          ..lineTo(sx - r * 1.05, sy)
+          ..close();
+        canvas.drawPath(path, Paint()..color = orbColor);
+        canvas.drawCircle(
+          Offset(sx - r * 0.2, sy - r * 0.2),
+          r * 0.38,
+          Paint()..color = Colors.white.withValues(alpha: 0.9),
+        );
+        break;
+      case OrbSkinType.star:
+        final path = Path();
+        for (int i = 0; i < 8; i++) {
+          final rad = i.isEven ? r * 1.32 : r * 0.55;
+          final a = i * pi / 4 + engine.time * 3.0;
+          final px = sx + cos(a) * rad;
+          final py = sy + sin(a) * rad;
+          if (i == 0) {
+            path.moveTo(px, py);
+          } else {
+            path.lineTo(px, py);
+          }
         }
-      }
-      path.close();
-      canvas.drawPath(path, Paint()..color = orbColor);
-      canvas.drawCircle(Offset(sx, sy), r * 0.42, Paint()..color = Colors.white);
-    } else if (skin == OrbSkinType.nova) {
-      canvas.drawCircle(Offset(sx, sy), r * 1.08, Paint()..color = theme.nodeBody);
-      canvas.drawCircle(Offset(sx, sy), r * 0.82, Paint()..color = orbColor);
-      canvas.drawCircle(
-        Offset(sx - r * 0.2, sy - r * 0.2),
-        r * 0.36,
-        Paint()..color = Colors.white,
-      );
-    } else {
-      final orbRect = Rect.fromCircle(center: Offset(sx, sy), radius: r);
-      canvas.drawCircle(
-        Offset(sx, sy),
-        r,
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-0.35, -0.35),
-            radius: 0.95,
-            colors: [
-              Colors.white,
-              Color.lerp(orbColor, Colors.white, 0.25)!,
-              orbColor,
-            ],
-          ).createShader(orbRect),
-      );
+        path.close();
+        canvas.drawPath(path, Paint()..color = orbColor);
+        canvas.drawCircle(Offset(sx, sy), r * 0.42, Paint()..color = Colors.white);
+        break;
+      case OrbSkinType.nova:
+        canvas.drawCircle(Offset(sx, sy), r * 1.08, Paint()..color = theme.nodeBody);
+        canvas.drawCircle(Offset(sx, sy), r * 0.82, Paint()..color = orbColor);
+        canvas.drawCircle(
+          Offset(sx - r * 0.2, sy - r * 0.2),
+          r * 0.36,
+          Paint()..color = Colors.white,
+        );
+        break;
+      case OrbSkinType.saturn:
+        canvas.drawCircle(Offset(sx, sy), r * 0.88, Paint()..color = orbColor);
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(-0.45);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: r * 3.0, height: r * 0.9),
+          Paint()
+            ..color = theme.gold
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.1 * scale,
+        );
+        canvas.restore();
+        canvas.drawCircle(
+          Offset(sx - r * 0.2, sy - r * 0.2),
+          r * 0.32,
+          Paint()..color = Colors.white,
+        );
+        break;
+      case OrbSkinType.hexagon:
+        final hex = _polygonPath(sx, sy, r * 1.12, 6, engine.time * 2.2);
+        canvas.drawPath(hex, Paint()..color = theme.nodeBody);
+        canvas.drawPath(
+          hex,
+          Paint()
+            ..color = orbColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2 * scale,
+        );
+        canvas.drawCircle(Offset(sx, sy), r * 0.45, Paint()..color = theme.gold);
+        break;
+      case OrbSkinType.atomic:
+        canvas.drawCircle(Offset(sx, sy), r * 0.62, Paint()..color = orbColor);
+        canvas.drawCircle(Offset(sx, sy), r * 0.32, Paint()..color = Colors.white);
+        final ep = Paint()
+          ..color = theme.gold.withValues(alpha: 0.9)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4 * scale;
+        for (final tilt in [0.6, -0.6]) {
+          canvas.save();
+          canvas.translate(sx, sy);
+          canvas.rotate(tilt + engine.time * 2.8);
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset.zero, width: r * 2.5, height: r * 0.95),
+            ep,
+          );
+          canvas.restore();
+        }
+        break;
+      case OrbSkinType.solarCrown:
+        final rayPaint = Paint()
+          ..color = theme.gold
+          ..strokeWidth = 1.7 * scale
+          ..strokeCap = StrokeCap.round;
+        for (int i = 0; i < 12; i++) {
+          final a = i * (2 * pi / 12) + engine.time * 1.8;
+          canvas.drawLine(
+            Offset(sx + cos(a) * r * 0.85, sy + sin(a) * r * 0.85),
+            Offset(sx + cos(a) * r * 1.45, sy + sin(a) * r * 1.45),
+            rayPaint,
+          );
+        }
+        canvas.drawCircle(Offset(sx, sy), r * 0.88, Paint()..color = orbColor);
+        canvas.drawCircle(Offset(sx, sy), r * 0.48, Paint()..color = Colors.white);
+        break;
+      case OrbSkinType.classic:
+        final orbRect = Rect.fromCircle(center: Offset(sx, sy), radius: r);
+        canvas.drawCircle(
+          Offset(sx, sy),
+          r,
+          Paint()
+            ..shader = RadialGradient(
+              center: const Alignment(-0.35, -0.35),
+              radius: 0.95,
+              colors: [
+                Colors.white,
+                Color.lerp(orbColor, Colors.white, 0.25)!,
+                orbColor,
+              ],
+            ).createShader(orbRect),
+        );
+        break;
     }
 
     canvas.restore();
@@ -929,7 +1365,6 @@ class GamePainter extends CustomPainter {
   ) {
     if (tideScreenY > size.height + 50) return;
 
-    // Back translucent wave layer
     final backPath = Path()
       ..moveTo(0, size.height)
       ..lineTo(0, tideScreenY - 4 * scale);
@@ -946,7 +1381,6 @@ class GamePainter extends CustomPainter {
       Paint()..color = theme.danger.withValues(alpha: 0.24),
     );
 
-    // Front glass-coral wave layer
     final frontPath = Path()
       ..moveTo(0, size.height)
       ..lineTo(0, tideScreenY);
@@ -973,7 +1407,6 @@ class GamePainter extends CustomPainter {
         ).createShader(Rect.fromLTWH(0, tideScreenY - 12, size.width, 180)),
     );
 
-    // Pearlescent white glass highlight along wave crest
     canvas.drawPath(
       crestPath,
       Paint()

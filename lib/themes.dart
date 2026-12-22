@@ -1,24 +1,29 @@
 import 'package:flutter/material.dart';
 
+enum ThemeAtmosphere { studio, petals, grid, aurora, royalGold, prism }
+
 class GameTheme {
   final String id;
   final String name;
+  final String subtitle;
   final bool isLight;
   final Color bgTop;
   final Color bgBottom;
   final Color ink;
   final Color surface;
   final Color nodeBody;
-  final Color accent; // Brushed bronze / gold / copper
-  final Color primary; // Active orb / energy
-  final Color secondary; // Secondary accent
-  final Color danger; // Laser hazard & wave
-  final Color gold; // Shards & highlights
+  final Color accent;
+  final Color primary;
+  final Color secondary;
+  final Color danger;
+  final Color gold;
   final int cost;
+  final ThemeAtmosphere atmosphere;
 
   const GameTheme({
     required this.id,
     required this.name,
+    required this.subtitle,
     required this.isLight,
     required this.bgTop,
     required this.bgBottom,
@@ -31,6 +36,7 @@ class GameTheme {
     required this.danger,
     required this.gold,
     required this.cost,
+    this.atmosphere = ThemeAtmosphere.studio,
   });
 
   /// Returns either the light or dark tactile edition of this palette for free.
@@ -38,10 +44,7 @@ class GameTheme {
     if (!darkMode) return this;
     switch (id) {
       case 'porcelain':
-        return GameTheme(
-          id: id,
-          name: name,
-          isLight: false,
+        return _dark(
           bgTop: const Color(0xFF13151A),
           bgBottom: const Color(0xFF1E2129),
           ink: const Color(0xFFF3F0EA),
@@ -52,13 +55,9 @@ class GameTheme {
           secondary: const Color(0xFFE3935B),
           danger: const Color(0xFFFF463B),
           gold: const Color(0xFFEBC066),
-          cost: cost,
         );
       case 'jade_marble':
-        return GameTheme(
-          id: id,
-          name: name,
-          isLight: false,
+        return _dark(
           bgTop: const Color(0xFF0E1715),
           bgBottom: const Color(0xFF162521),
           ink: const Color(0xFFEDF5F1),
@@ -69,13 +68,9 @@ class GameTheme {
           secondary: const Color(0xFF43B3AE),
           danger: const Color(0xFFFF4D5E),
           gold: const Color(0xFFE8C060),
-          cost: cost,
         );
       case 'terracotta':
-        return GameTheme(
-          id: id,
-          name: name,
-          isLight: false,
+        return _dark(
           bgTop: const Color(0xFF1A120E),
           bgBottom: const Color(0xFF281B15),
           ink: const Color(0xFFF7ECE3),
@@ -86,26 +81,131 @@ class GameTheme {
           secondary: const Color(0xFFDB7456),
           danger: const Color(0xFFFF384C),
           gold: const Color(0xFFF0B74A),
-          cost: cost,
         );
-      default:
-        return GameTheme(
-          id: id,
-          name: name,
-          isLight: false,
-          bgTop: const Color(0xFF0F1320),
-          bgBottom: const Color(0xFF192036),
-          ink: const Color(0xFFEEF2FA),
-          surface: const Color(0xFF202942),
-          nodeBody: const Color(0xFF0A0D16),
-          accent: const Color(0xFFD6B57A),
+      case 'sapphire_ivory':
+        return _dark(
+          bgTop: const Color(0xFF0E1424),
+          bgBottom: const Color(0xFF19233D),
+          ink: const Color(0xFFEEF3FC),
+          surface: const Color(0xFF202C4A),
+          nodeBody: const Color(0xFF090D18),
+          accent: const Color(0xFFD9B87C),
           primary: const Color(0xFF4F8CFF),
           secondary: const Color(0xFF7FA8FF),
           danger: const Color(0xFFFF4757),
           gold: const Color(0xFFEBC367),
-          cost: cost,
+        );
+      case 'sakura_pearl':
+        return _dark(
+          bgTop: const Color(0xFF1C1219),
+          bgBottom: const Color(0xFF2B1B26),
+          ink: const Color(0xFFFDF0F5),
+          surface: const Color(0xFF34212E),
+          nodeBody: const Color(0xFF140C12),
+          accent: const Color(0xFFE8A9B8),
+          primary: const Color(0xFFFF6B9E),
+          secondary: const Color(0xFFF5A3C7),
+          danger: const Color(0xFFFF3B6B),
+          gold: const Color(0xFFF2C680),
+        );
+      case 'amethyst_quartz':
+        return _dark(
+          bgTop: const Color(0xFF141022),
+          bgBottom: const Color(0xFF221A38),
+          ink: const Color(0xFFF3EEFF),
+          surface: const Color(0xFF2A2145),
+          nodeBody: const Color(0xFF0E0B1A),
+          accent: const Color(0xFFCBB2FF),
+          primary: const Color(0xFFA86BFF),
+          secondary: const Color(0xFFD09CFF),
+          danger: const Color(0xFFFF477E),
+          gold: const Color(0xFFF3CB72),
+        );
+      case 'crimson_samurai':
+        return _dark(
+          bgTop: const Color(0xFF160E10),
+          bgBottom: const Color(0xFF241418),
+          ink: const Color(0xFFF9F1E8),
+          surface: const Color(0xFF2D191E),
+          nodeBody: const Color(0xFF0D0809),
+          accent: const Color(0xFFE5B869),
+          primary: const Color(0xFFE63946),
+          secondary: const Color(0xFFFF6B57),
+          danger: const Color(0xFFFF2442),
+          gold: const Color(0xFFF6C667),
+        );
+      case 'aurora_borealis':
+        return _dark(
+          bgTop: const Color(0xFF07161B),
+          bgBottom: const Color(0xFF0F2733),
+          ink: const Color(0xFFE8FCFA),
+          surface: const Color(0xFF143240),
+          nodeBody: const Color(0xFF050F14),
+          accent: const Color(0xFF7BE8D0),
+          primary: const Color(0xFF00E5C8),
+          secondary: const Color(0xFF64B5F6),
+          danger: const Color(0xFFFF4D6D),
+          gold: const Color(0xFFFFD875),
+        );
+      case 'imperial_gold':
+        return _dark(
+          bgTop: const Color(0xFF14110B),
+          bgBottom: const Color(0xFF241D11),
+          ink: const Color(0xFFFFF8E6),
+          surface: const Color(0xFF2C2416),
+          nodeBody: const Color(0xFF0D0B07),
+          accent: const Color(0xFFF5C96B),
+          primary: const Color(0xFFFFB703),
+          secondary: const Color(0xFFFFD670),
+          danger: const Color(0xFFFF4444),
+          gold: const Color(0xFFFFDC73),
+        );
+      default: // cosmic_prism
+        return _dark(
+          bgTop: const Color(0xFF0D1021),
+          bgBottom: const Color(0xFF1A1533),
+          ink: const Color(0xFFF8F9FF),
+          surface: const Color(0xFF221D42),
+          nodeBody: const Color(0xFF0A0C18),
+          accent: const Color(0xFF72EFDD),
+          primary: const Color(0xFFFF5EBF),
+          secondary: const Color(0xFF64DFDF),
+          danger: const Color(0xFFFF3864),
+          gold: const Color(0xFFFFE066),
         );
     }
+  }
+
+  GameTheme _dark({
+    required Color bgTop,
+    required Color bgBottom,
+    required Color ink,
+    required Color surface,
+    required Color nodeBody,
+    required Color accent,
+    required Color primary,
+    required Color secondary,
+    required Color danger,
+    required Color gold,
+  }) {
+    return GameTheme(
+      id: id,
+      name: name,
+      subtitle: subtitle,
+      isLight: false,
+      bgTop: bgTop,
+      bgBottom: bgBottom,
+      ink: ink,
+      surface: surface,
+      nodeBody: nodeBody,
+      accent: accent,
+      primary: primary,
+      secondary: secondary,
+      danger: danger,
+      gold: gold,
+      cost: cost,
+      atmosphere: atmosphere,
+    );
   }
 }
 
@@ -113,6 +213,7 @@ const List<GameTheme> gameThemes = [
   GameTheme(
     id: 'porcelain',
     name: 'Porselen & Obsidyen',
+    subtitle: 'Klasik stüdyo',
     isLight: true,
     bgTop: Color(0xFFF7F5F0),
     bgBottom: Color(0xFFE5E2DA),
@@ -125,10 +226,12 @@ const List<GameTheme> gameThemes = [
     danger: Color(0xFFFF4633),
     gold: Color(0xFFD49B38),
     cost: 0,
+    atmosphere: ThemeAtmosphere.studio,
   ),
   GameTheme(
     id: 'jade_marble',
     name: 'Yeşim & Mermer',
+    subtitle: 'Zümrüt denge',
     isLight: true,
     bgTop: Color(0xFFF1F5F2),
     bgBottom: Color(0xFFDCE5DF),
@@ -141,10 +244,12 @@ const List<GameTheme> gameThemes = [
     danger: Color(0xFFE84855),
     gold: Color(0xFFCFA03F),
     cost: 120,
+    atmosphere: ThemeAtmosphere.studio,
   ),
   GameTheme(
     id: 'terracotta',
     name: 'Terrakota & Kum',
+    subtitle: 'Çöl güneşi',
     isLight: true,
     bgTop: Color(0xFFF8F0E7),
     bgBottom: Color(0xFFE9D8C5),
@@ -156,11 +261,13 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFC2593F),
     danger: Color(0xFFD92B3A),
     gold: Color(0xFFD99B26),
-    cost: 280,
+    cost: 240,
+    atmosphere: ThemeAtmosphere.studio,
   ),
   GameTheme(
     id: 'sapphire_ivory',
     name: 'Safir & Fildişi',
+    subtitle: 'Kraliyet mavisi',
     isLight: true,
     bgTop: Color(0xFFF0F3F9),
     bgBottom: Color(0xFFDCE3F0),
@@ -172,6 +279,115 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF5686E8),
     danger: Color(0xFFE63946),
     gold: Color(0xFFD4A039),
-    cost: 500,
+    cost: 380,
+    atmosphere: ThemeAtmosphere.grid,
+  ),
+  GameTheme(
+    id: 'sakura_pearl',
+    name: 'Sakura & İnci',
+    subtitle: 'Bahar yaprakları',
+    isLight: true,
+    bgTop: Color(0xFFFBF2F5),
+    bgBottom: Color(0xFFF0DDE4),
+    ink: Color(0xFF2B1A23),
+    surface: Color(0xFFFFF8FA),
+    nodeBody: Color(0xFF2E1B26),
+    accent: Color(0xFFD4899E),
+    primary: Color(0xFFE54D82),
+    secondary: Color(0xFFF08CAE),
+    danger: Color(0xFFD92652),
+    gold: Color(0xFFD9A14A),
+    cost: 550,
+    atmosphere: ThemeAtmosphere.petals,
+  ),
+  GameTheme(
+    id: 'amethyst_quartz',
+    name: 'Ametist & Kuvars',
+    subtitle: 'Kristal mor',
+    isLight: true,
+    bgTop: Color(0xFFF4F0FA),
+    bgBottom: Color(0xFFE3DAF0),
+    ink: Color(0xFF1E1630),
+    surface: Color(0xFFFAF7FF),
+    nodeBody: Color(0xFF221938),
+    accent: Color(0xFFA782E8),
+    primary: Color(0xFF7B3FE4),
+    secondary: Color(0xFFB388FF),
+    danger: Color(0xFFE6376A),
+    gold: Color(0xFFD6A43E),
+    cost: 780,
+    atmosphere: ThemeAtmosphere.grid,
+  ),
+  GameTheme(
+    id: 'crimson_samurai',
+    name: 'Kızıl Samuray',
+    subtitle: 'Lake & katana altını',
+    isLight: true,
+    bgTop: Color(0xFFF6EFE6),
+    bgBottom: Color(0xFFE4D6C5),
+    ink: Color(0xFF1C1314),
+    surface: Color(0xFFFDF8F2),
+    nodeBody: Color(0xFF1A1113),
+    accent: Color(0xFFD4A24E),
+    primary: Color(0xFFC92A37),
+    secondary: Color(0xFFE05246),
+    danger: Color(0xFFD91E36),
+    gold: Color(0xFFDBA43B),
+    cost: 1050,
+    atmosphere: ThemeAtmosphere.petals,
+  ),
+  GameTheme(
+    id: 'aurora_borealis',
+    name: 'Kutup Işıkları',
+    subtitle: 'Aurora parıltısı',
+    isLight: true,
+    bgTop: Color(0xFFECF8F7),
+    bgBottom: Color(0xFFD0EAEB),
+    ink: Color(0xFF0E242B),
+    surface: Color(0xFFF5FDFC),
+    nodeBody: Color(0xFF0F262E),
+    accent: Color(0xFF2EBFA5),
+    primary: Color(0xFF00A896),
+    secondary: Color(0xFF2E86DE),
+    danger: Color(0xFFE8415E),
+    gold: Color(0xFFD9A638),
+    cost: 1400,
+    atmosphere: ThemeAtmosphere.aurora,
+  ),
+  GameTheme(
+    id: 'imperial_gold',
+    name: 'İmparatorluk Altını',
+    subtitle: '24K altın tozu',
+    isLight: true,
+    bgTop: Color(0xFFFAF5E8),
+    bgBottom: Color(0xFFECE0C3),
+    ink: Color(0xFF221B0D),
+    surface: Color(0xFFFFFBF0),
+    nodeBody: Color(0xFF1B160C),
+    accent: Color(0xFFD49E2A),
+    primary: Color(0xFFC88A04),
+    secondary: Color(0xFFE5B54F),
+    danger: Color(0xFFD63232),
+    gold: Color(0xFFE0A81E),
+    cost: 1900,
+    atmosphere: ThemeAtmosphere.royalGold,
+  ),
+  GameTheme(
+    id: 'cosmic_prism',
+    name: 'Kozmik Prizma',
+    subtitle: 'Efsanevi spektrum',
+    isLight: true,
+    bgTop: Color(0xFFF3F2FA),
+    bgBottom: Color(0xFFE0DDF4),
+    ink: Color(0xFF17162B),
+    surface: Color(0xFFFAF9FF),
+    nodeBody: Color(0xFF161529),
+    accent: Color(0xFF00B4D8),
+    primary: Color(0xFFE03E9E),
+    secondary: Color(0xFF6930C3),
+    danger: Color(0xFFFF2E63),
+    gold: Color(0xFFE5AE2B),
+    cost: 2500,
+    atmosphere: ThemeAtmosphere.prism,
   ),
 ];
