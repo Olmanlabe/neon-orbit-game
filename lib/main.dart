@@ -46,6 +46,7 @@ class _GameScreenState extends State<GameScreen>
   int _selectedThemeIdx = 0;
   bool _isDarkMode = false;
   bool _muted = false;
+  bool _settingsOpen = false;
 
   GameTheme get _theme => gameThemes[_selectedThemeIdx].resolved(_isDarkMode);
 
@@ -65,7 +66,7 @@ class _GameScreenState extends State<GameScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       NativeBridge.stopMusic();
-    } else if (_engine.state == GameState.playing && !_muted) {
+    } else if (_engine.state == GameState.playing && !_muted && !_settingsOpen) {
       NativeBridge.startMusic();
     }
   }
@@ -93,7 +94,7 @@ class _GameScreenState extends State<GameScreen>
   void _onTick(Duration elapsed) {
     final prev = _lastElapsed;
     _lastElapsed = elapsed;
-    if (prev == null) return;
+    if (prev == null || _settingsOpen) return;
     final dt = (elapsed - prev).inMicroseconds / 1000000.0;
     _engine.update(dt, _theme);
     if (mounted) {
@@ -119,7 +120,7 @@ class _GameScreenState extends State<GameScreen>
         NativeBridge.stopMusic();
       } else {
         NativeBridge.playSound('shard');
-        if (_engine.state == GameState.playing) {
+        if (_engine.state == GameState.playing && !_settingsOpen) {
           NativeBridge.startMusic();
         }
       }
@@ -158,7 +159,7 @@ class _GameScreenState extends State<GameScreen>
           // Gameplay canvas: only reacts to taps while actively playing
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: _engine.state == GameState.playing
+            onTapDown: _engine.state == GameState.playing && !_settingsOpen
                 ? (_) => _engine.tap(_theme)
                 : null,
             child: CustomPaint(
@@ -166,7 +167,7 @@ class _GameScreenState extends State<GameScreen>
               size: Size.infinite,
             ),
           ),
-          // HUD & Overlays (isolated from canvas tap detector)
+          // Minimal HUD & Overlays
           SafeArea(
             child: Column(
               children: [
@@ -282,7 +283,7 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
           ),
-          // Center: Score & Precision Overdrive Bar
+          // Center: Score & Precision Overdrive Bar (during play / gameOver)
           if (_engine.state != GameState.menu)
             IgnorePointer(
               child: Column(
@@ -342,27 +343,44 @@ class _GameScreenState extends State<GameScreen>
             )
           else
             const Spacer(),
-          // Right: Free Light/Dark Switch + Mute button (comfortable 44x44 targets)
+          // Right: Single clean Settings button (holds Theme, Sound, Shop, Stats, Mission)
           Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                _iconCircleButton(
-                  icon: _isDarkMode
-                      ? Icons.light_mode_outlined
-                      : Icons.dark_mode_outlined,
-                  onTap: _toggleDarkMode,
-                  tooltip: _isDarkMode ? 'Aydınlık Tema' : 'Karanlık Tema',
+            child: Align(
+              alignment: Alignment.topRight,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _openSettingsSheet,
+                child: SizedBox(
+                  width: 46,
+                  height: 46,
+                  child: Center(
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: _theme.surface.withValues(alpha: 0.85),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: _theme.ink.withValues(alpha: 0.16),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                                alpha: _theme.isLight ? 0.06 : 0.25),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        Icons.settings_outlined,
+                        color: _theme.ink.withValues(alpha: 0.85),
+                        size: 20,
+                      ),
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 6),
-                _iconCircleButton(
-                  icon: _muted
-                      ? Icons.volume_off_outlined
-                      : Icons.volume_up_outlined,
-                  onTap: _toggleMute,
-                  tooltip: _muted ? 'Sesi Aç' : 'Sessiz',
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -370,140 +388,41 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  Widget _iconCircleButton({
-    required IconData icon,
-    required VoidCallback onTap,
-    required String tooltip,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Center(
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: _theme.surface.withValues(alpha: 0.82),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: _theme.ink.withValues(alpha: 0.16),
-                ),
-              ),
-              child: Icon(
-                icon,
-                color: _theme.ink.withValues(alpha: 0.85),
-                size: 19,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
+  /// Ultra-clean gallery-grade main menu: only title, live orbiting canvas, and OYNA.
   Widget _buildMenuOverlay() {
-    final m = _engine.profile.currentMission;
-    final prog = _engine.profile.missionProgress.clamp(0, m.target);
-
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       child: Column(
         children: [
-          const SizedBox(height: 10),
+          const SizedBox(height: 22),
           Text(
             'NEON ORBIT',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: _theme.ink,
-              fontSize: 36,
+              fontSize: 38,
               fontWeight: FontWeight.w300,
-              letterSpacing: 6.0,
+              letterSpacing: 6.5,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Container(
             width: 44,
             height: 2,
             color: _theme.accent,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             'K İ N E T İ K   Y Ö R Ü N G E',
             style: TextStyle(
               color: _theme.accent,
               fontSize: 10.5,
               fontWeight: FontWeight.w800,
-              letterSpacing: 2.2,
-            ),
-          ),
-          const SizedBox(height: 16),
-          // Mission Card
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: _theme.surface.withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: _theme.accent.withValues(alpha: 0.4),
-                width: 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: _theme.isLight ? 0.06 : 0.25),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.track_changes_rounded, color: _theme.primary, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        m.title,
-                        style: TextStyle(
-                          color: _theme.ink,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: LinearProgressIndicator(
-                          value: (prog / m.target).clamp(0.0, 1.0),
-                          minHeight: 4,
-                          backgroundColor: _theme.ink.withValues(alpha: 0.09),
-                          valueColor: AlwaysStoppedAnimation(_theme.primary),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  '$prog/${m.target}\n+${m.rewardShards}♦',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    color: _theme.gold,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+              letterSpacing: 2.4,
             ),
           ),
           const Spacer(),
-          // Primary Play Button (Only way to start from menu)
+          // Single primary Play Button
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _engine.startGame(),
@@ -516,7 +435,8 @@ class _GameScreenState extends State<GameScreen>
                 border: Border.all(color: _theme.accent, width: 1.5),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: _theme.isLight ? 0.2 : 0.45),
+                    color: Colors.black
+                        .withValues(alpha: _theme.isLight ? 0.2 : 0.45),
                     blurRadius: 18,
                     offset: const Offset(0, 8),
                   ),
@@ -541,215 +461,9 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          // Shop & Stats pills (44px tall touch targets)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _menuPillButton(
-                Icons.auto_awesome_outlined,
-                'MAĞAZA',
-                _openShopSheet,
-              ),
-              const SizedBox(width: 12),
-              _menuPillButton(
-                Icons.bar_chart_rounded,
-                'İSTATİSTİK',
-                _openStatsSheet,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          // Free Light / Dark Mode Switch
-          _buildLightDarkSwitch(),
-          const SizedBox(height: 12),
-          Text(
-            _theme.name.toUpperCase(),
-            style: TextStyle(
-              color: _theme.ink.withValues(alpha: 0.55),
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 2.0,
-            ),
-          ),
-          const SizedBox(height: 4),
-          _buildThemeSelector(),
-          const SizedBox(height: 6),
+          const SizedBox(height: 28),
         ],
       ),
-    );
-  }
-
-  Widget _buildLightDarkSwitch() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _toggleDarkMode,
-      child: Container(
-        height: 40,
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: _theme.surface.withValues(alpha: 0.9),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: _theme.ink.withValues(alpha: 0.14)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _modeSegment(
-              label: 'Aydınlık',
-              icon: Icons.light_mode_outlined,
-              active: !_isDarkMode,
-            ),
-            _modeSegment(
-              label: 'Karanlık',
-              icon: Icons.dark_mode_outlined,
-              active: _isDarkMode,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _modeSegment({
-    required String label,
-    required IconData icon,
-    required bool active,
-  }) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(
-        color: active ? _theme.nodeBody : Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 14,
-            color: active
-                ? _theme.accent
-                : _theme.ink.withValues(alpha: 0.55),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: active
-                  ? const Color(0xFFF7F5F0)
-                  : _theme.ink.withValues(alpha: 0.6),
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _menuPillButton(IconData icon, String label, VoidCallback onTap) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 44),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        decoration: BoxDecoration(
-          color: _theme.surface.withValues(alpha: 0.9),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: _theme.ink.withValues(alpha: 0.15)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: _theme.isLight ? 0.05 : 0.25),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: _theme.accent, size: 16),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: _theme.ink,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildThemeSelector() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(gameThemes.length, (i) {
-        final t = gameThemes[i].resolved(_isDarkMode);
-        final unlocked = t.isUnlocked(_engine.bestScore, _engine.totalShards);
-        final selected = i == _selectedThemeIdx;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _selectTheme(i),
-          child: SizedBox(
-            width: 50,
-            height: 48,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: selected
-                        ? _theme.primary
-                        : _theme.ink.withValues(alpha: 0.22),
-                    width: selected ? 2.2 : 1.0,
-                  ),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: [t.bgTop, t.nodeBody, t.primary],
-                          stops: const [0.0, 0.55, 1.0],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                      ),
-                    ),
-                    if (!unlocked)
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.black.withValues(alpha: 0.58),
-                        ),
-                        child: const Icon(
-                          Icons.lock_rounded,
-                          color: Colors.white,
-                          size: 13,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      }),
     );
   }
 
@@ -768,7 +482,8 @@ class _GameScreenState extends State<GameScreen>
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: _theme.isLight ? 0.14 : 0.45),
+              color: Colors.black
+                  .withValues(alpha: _theme.isLight ? 0.14 : 0.45),
               blurRadius: 30,
               offset: const Offset(0, 12),
             ),
@@ -851,7 +566,6 @@ class _GameScreenState extends State<GameScreen>
               ),
               const SizedBox(height: 10),
             ],
-            // Primary Restart button
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
@@ -880,7 +594,6 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
             const SizedBox(height: 10),
-            // Clear, easy-to-tap Return to Main Menu button
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
@@ -944,150 +657,500 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  void _openShopSheet() {
-    showModalBottomSheet(
+  /// Unified Settings sheet with 3 tabs: AYARLAR, MAĞAZA, İSTATİSTİK
+  Future<void> _openSettingsSheet() async {
+    setState(() => _settingsOpen = true);
+    if (_engine.state == GameState.playing) {
+      NativeBridge.stopMusic();
+    }
+
+    int activeTab = 0;
+
+    await showModalBottomSheet(
       context: context,
-      backgroundColor: _theme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final p = _engine.profile;
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(22, 16, 16, 22),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+            final t = _theme;
+            return Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+              ),
+              decoration: BoxDecoration(
+                color: t.surface,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(26)),
+                border: Border(
+                  top: BorderSide(
+                    color: t.accent.withValues(alpha: 0.4),
+                    width: 1.2,
+                  ),
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 14, 16, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Header
+                  Row(
+                    children: [
+                      Text(
+                        'AYARLAR',
+                        style: TextStyle(
+                          color: t.ink,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 2.2,
+                        ),
+                      ),
+                      const Spacer(),
+                      Icon(Icons.diamond_rounded, color: t.gold, size: 17),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${_engine.totalShards}',
+                        style: TextStyle(
+                          color: t.ink,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => Navigator.of(ctx).pop(),
+                        child: SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Icon(
+                            Icons.close_rounded,
+                            color: t.ink.withValues(alpha: 0.75),
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  // 3-tab selector bar
+                  Container(
+                    height: 42,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: t.ink.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(21),
+                    ),
+                    child: Row(
                       children: [
-                        Text(
-                          'MAĞAZA',
-                          style: TextStyle(
-                            color: _theme.ink,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 2.2,
-                          ),
-                        ),
-                        const Spacer(),
-                        Icon(Icons.diamond_rounded,
-                            color: _theme.gold, size: 18),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${_engine.totalShards}',
-                          style: TextStyle(
-                            color: _theme.ink,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => Navigator.of(ctx).pop(),
-                          child: SizedBox(
-                            width: 44,
-                            height: 44,
-                            child: Icon(Icons.close_rounded,
-                                color: _theme.ink.withValues(alpha: 0.7),
-                                size: 22),
-                          ),
-                        ),
+                        _sheetTab('GENEL', 0, activeTab, t, () {
+                          setSheetState(() => activeTab = 0);
+                        }),
+                        _sheetTab('MAĞAZA', 1, activeTab, t, () {
+                          setSheetState(() => activeTab = 1);
+                        }),
+                        _sheetTab('İSTATİSTİK', 2, activeTab, t, () {
+                          setSheetState(() => activeTab = 2);
+                        }),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'KÜRE ŞEKİLLERİ',
-                      style: TextStyle(
-                        color: _theme.accent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.5,
-                      ),
+                  ),
+                  const SizedBox(height: 16),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: activeTab == 0
+                          ? _buildGeneralTab(t, setSheetState)
+                          : (activeTab == 1
+                              ? _buildShopTab(t, setSheetState)
+                              : _buildStatsTab(t)),
                     ),
-                    const SizedBox(height: 8),
-                    ...List.generate(orbSkins.length, (i) {
-                      final s = orbSkins[i];
-                      final unlocked = p.unlockedSkins.contains(i);
-                      final selected = p.selectedSkinIdx == i;
-                      return _shopTile(
-                        title: s.name,
-                        cost: s.cost,
-                        unlocked: unlocked,
-                        selected: selected,
-                        onTap: () async {
-                          if (unlocked) {
-                            p.selectedSkinIdx = i;
-                            await NativeBridge.setInt('selected_skin', i);
-                            NativeBridge.playSound('shard');
-                          } else if (_engine.totalShards >= s.cost) {
-                            _engine.totalShards -= s.cost;
-                            await NativeBridge.setInt(
-                                'total_shards', _engine.totalShards);
-                            await p.saveUnlockSkin(i);
-                            p.selectedSkinIdx = i;
-                            await NativeBridge.setInt('selected_skin', i);
-                            NativeBridge.playSound('unlock');
-                          }
-                          setSheetState(() {});
-                          if (mounted) setState(() {});
-                        },
-                      );
-                    }),
-                    const SizedBox(height: 14),
-                    Text(
-                      'KUYRUK EFEKTLERİ',
-                      style: TextStyle(
-                        color: _theme.accent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    ...List.generate(trailStyles.length, (i) {
-                      final t = trailStyles[i];
-                      final unlocked = p.unlockedTrails.contains(i);
-                      final selected = p.selectedTrailIdx == i;
-                      return _shopTile(
-                        title: t.name,
-                        cost: t.cost,
-                        unlocked: unlocked,
-                        selected: selected,
-                        onTap: () async {
-                          if (unlocked) {
-                            p.selectedTrailIdx = i;
-                            await NativeBridge.setInt('selected_trail', i);
-                            NativeBridge.playSound('shard');
-                          } else if (_engine.totalShards >= t.cost) {
-                            _engine.totalShards -= t.cost;
-                            await NativeBridge.setInt(
-                                'total_shards', _engine.totalShards);
-                            await p.saveUnlockTrail(i);
-                            p.selectedTrailIdx = i;
-                            await NativeBridge.setInt('selected_trail', i);
-                            NativeBridge.playSound('unlock');
-                          }
-                          setSheetState(() {});
-                          if (mounted) setState(() {});
-                        },
-                      );
-                    }),
-                  ],
-                ),
+                  ),
+                ],
               ),
             );
           },
         );
       },
     );
+
+    if (!mounted) return;
+    setState(() {
+      _settingsOpen = false;
+      _lastElapsed = null;
+    });
+    if (_engine.state == GameState.playing && !_muted) {
+      NativeBridge.startMusic();
+    }
+  }
+
+  Widget _sheetTab(
+    String label,
+    int index,
+    int activeTab,
+    GameTheme t,
+    VoidCallback onTap,
+  ) {
+    final active = index == activeTab;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? t.nodeBody : Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: active
+                  ? const Color(0xFFF7F5F0)
+                  : t.ink.withValues(alpha: 0.6),
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.2,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGeneralTab(GameTheme t, StateSetter setSheetState) {
+    final m = _engine.profile.currentMission;
+    final prog = _engine.profile.missionProgress.clamp(0, m.target);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Light / Dark Mode Switch Row
+        _settingsToggleRow(
+          t: t,
+          icon: _isDarkMode
+              ? Icons.dark_mode_outlined
+              : Icons.light_mode_outlined,
+          title: 'Görünüm Modu',
+          subtitle: _isDarkMode ? 'Karanlık Tema' : 'Aydınlık Tema',
+          value: _isDarkMode,
+          onChanged: () {
+            _toggleDarkMode();
+            setSheetState(() {});
+          },
+        ),
+        const SizedBox(height: 10),
+        // Sound & Music Toggle Row
+        _settingsToggleRow(
+          t: t,
+          icon: _muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
+          title: 'Ses ve Müzik',
+          subtitle: _muted ? 'Kapalı' : 'Açık',
+          value: !_muted,
+          onChanged: () {
+            _toggleMute();
+            setSheetState(() {});
+          },
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'RENK PALETİ — ${t.name.toUpperCase()}',
+          style: TextStyle(
+            color: t.accent,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.4,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: List.generate(gameThemes.length, (i) {
+            final pal = gameThemes[i].resolved(_isDarkMode);
+            final unlocked =
+                pal.isUnlocked(_engine.bestScore, _engine.totalShards);
+            final selected = i == _selectedThemeIdx;
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                _selectTheme(i);
+                setSheetState(() {});
+              },
+              child: SizedBox(
+                width: 54,
+                height: 54,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: selected
+                            ? t.primary
+                            : t.ink.withValues(alpha: 0.22),
+                        width: selected ? 2.4 : 1.0,
+                      ),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              colors: [pal.bgTop, pal.nodeBody, pal.primary],
+                              stops: const [0.0, 0.55, 1.0],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                        ),
+                        if (!unlocked)
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.black.withValues(alpha: 0.58),
+                            ),
+                            child: const Icon(
+                              Icons.lock_rounded,
+                              color: Colors.white,
+                              size: 14,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'AKTİF GÖREV',
+          style: TextStyle(
+            color: t.accent,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.4,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: t.ink.withValues(alpha: 0.045),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: t.ink.withValues(alpha: 0.1)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.track_changes_rounded, color: t.primary, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      m.title,
+                      style: TextStyle(
+                        color: t.ink,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: (prog / m.target).clamp(0.0, 1.0),
+                        minHeight: 4,
+                        backgroundColor: t.ink.withValues(alpha: 0.1),
+                        valueColor: AlwaysStoppedAnimation(t.primary),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                '$prog/${m.target}\n+${m.rewardShards}♦',
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  color: t.gold,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _settingsToggleRow({
+    required GameTheme t,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required VoidCallback onChanged,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onChanged,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 54),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: t.ink.withValues(alpha: 0.045),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: t.ink.withValues(alpha: 0.1)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: t.accent, size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: t.ink,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: t.ink.withValues(alpha: 0.55),
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 46,
+              height: 26,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: value ? t.primary : t.ink.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                width: 20,
+                height: 20,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildShopTab(GameTheme t, StateSetter setSheetState) {
+    final p = _engine.profile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'KÜRE ŞEKİLLERİ',
+          style: TextStyle(
+            color: t.accent,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.5,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ...List.generate(orbSkins.length, (i) {
+          final s = orbSkins[i];
+          final unlocked = p.unlockedSkins.contains(i);
+          final selected = p.selectedSkinIdx == i;
+          return _shopTile(
+            t: t,
+            title: s.name,
+            cost: s.cost,
+            unlocked: unlocked,
+            selected: selected,
+            onTap: () async {
+              if (unlocked) {
+                p.selectedSkinIdx = i;
+                await NativeBridge.setInt('selected_skin', i);
+                NativeBridge.playSound('shard');
+              } else if (_engine.totalShards >= s.cost) {
+                _engine.totalShards -= s.cost;
+                await NativeBridge.setInt('total_shards', _engine.totalShards);
+                await p.saveUnlockSkin(i);
+                p.selectedSkinIdx = i;
+                await NativeBridge.setInt('selected_skin', i);
+                NativeBridge.playSound('unlock');
+              }
+              setSheetState(() {});
+              if (mounted) setState(() {});
+            },
+          );
+        }),
+        const SizedBox(height: 14),
+        Text(
+          'KUYRUK EFEKTLERİ',
+          style: TextStyle(
+            color: t.accent,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.5,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ...List.generate(trailStyles.length, (i) {
+          final tr = trailStyles[i];
+          final unlocked = p.unlockedTrails.contains(i);
+          final selected = p.selectedTrailIdx == i;
+          return _shopTile(
+            t: t,
+            title: tr.name,
+            cost: tr.cost,
+            unlocked: unlocked,
+            selected: selected,
+            onTap: () async {
+              if (unlocked) {
+                p.selectedTrailIdx = i;
+                await NativeBridge.setInt('selected_trail', i);
+                NativeBridge.playSound('shard');
+              } else if (_engine.totalShards >= tr.cost) {
+                _engine.totalShards -= tr.cost;
+                await NativeBridge.setInt('total_shards', _engine.totalShards);
+                await p.saveUnlockTrail(i);
+                p.selectedTrailIdx = i;
+                await NativeBridge.setInt('selected_trail', i);
+                NativeBridge.playSound('unlock');
+              }
+              setSheetState(() {});
+              if (mounted) setState(() {});
+            },
+          );
+        }),
+      ],
+    );
   }
 
   Widget _shopTile({
+    required GameTheme t,
     required String title,
     required int cost,
     required bool unlocked,
@@ -1104,13 +1167,11 @@ class _GameScreenState extends State<GameScreen>
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: selected
-              ? _theme.primary.withValues(alpha: 0.10)
-              : _theme.ink.withValues(alpha: 0.04),
+              ? t.primary.withValues(alpha: 0.10)
+              : t.ink.withValues(alpha: 0.04),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected
-                ? _theme.primary
-                : _theme.ink.withValues(alpha: 0.1),
+            color: selected ? t.primary : t.ink.withValues(alpha: 0.1),
           ),
         ),
         child: Row(
@@ -1119,7 +1180,7 @@ class _GameScreenState extends State<GameScreen>
             Text(
               title,
               style: TextStyle(
-                color: _theme.ink,
+                color: t.ink,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
               ),
@@ -1128,7 +1189,7 @@ class _GameScreenState extends State<GameScreen>
               Text(
                 'SEÇİLİ',
                 style: TextStyle(
-                  color: _theme.primary,
+                  color: t.primary,
                   fontSize: 12,
                   fontWeight: FontWeight.w900,
                 ),
@@ -1137,7 +1198,7 @@ class _GameScreenState extends State<GameScreen>
               Text(
                 'KULLAN',
                 style: TextStyle(
-                  color: _theme.ink.withValues(alpha: 0.65),
+                  color: t.ink.withValues(alpha: 0.65),
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
@@ -1146,9 +1207,7 @@ class _GameScreenState extends State<GameScreen>
               Text(
                 '$cost ♦',
                 style: TextStyle(
-                  color: canAfford
-                      ? _theme.gold
-                      : _theme.ink.withValues(alpha: 0.35),
+                  color: canAfford ? t.gold : t.ink.withValues(alpha: 0.35),
                   fontSize: 13,
                   fontWeight: FontWeight.w900,
                 ),
@@ -1159,100 +1218,60 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  void _openStatsSheet() {
+  Widget _buildStatsTab(GameTheme t) {
     final p = _engine.profile;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: _theme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(22, 16, 16, 22),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      'İSTATİSTİKLER',
-                      style: TextStyle(
-                        color: _theme.ink,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 2.2,
-                      ),
-                    ),
-                    const Spacer(),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => Navigator.of(ctx).pop(),
-                      child: SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: Icon(Icons.close_rounded,
-                            color: _theme.ink.withValues(alpha: 0.7), size: 22),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                _statRow('Toplam Oyun', '${p.totalGames}'),
-                _statRow('Toplam Fırlatma', '${p.totalLaunches}'),
-                _statRow('En Uzun Kombo', 'x${p.allTimeMaxCombo}'),
-                _statRow('Kırılan Lazer Kalkanı', '${p.totalShieldsSmashed}'),
-                _statRow('Kıl Payı / Son Anda', '${p.totalCloseCalls}'),
-                const SizedBox(height: 16),
-                Text(
-                  'EN YÜKSEK 5 SKOR',
-                  style: TextStyle(
-                    color: _theme.accent,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (p.topScores.isEmpty)
-                  Text(
-                    'Henüz kayıtlı tur yok.',
-                    style: TextStyle(
-                      color: _theme.ink.withValues(alpha: 0.5),
-                      fontSize: 13,
-                    ),
-                  )
-                else
-                  ...List.generate(p.topScores.length, (i) {
-                    return _statRow('#${i + 1}', '${p.topScores[i]} Puan');
-                  }),
-              ],
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _statRow(t, 'Toplam Oyun', '${p.totalGames}'),
+        _statRow(t, 'Toplam Fırlatma', '${p.totalLaunches}'),
+        _statRow(t, 'En Uzun Kombo', 'x${p.allTimeMaxCombo}'),
+        _statRow(t, 'Kırılan Lazer Kalkanı', '${p.totalShieldsSmashed}'),
+        _statRow(t, 'Kıl Payı / Son Anda', '${p.totalCloseCalls}'),
+        const SizedBox(height: 16),
+        Text(
+          'EN YÜKSEK 5 SKOR',
+          style: TextStyle(
+            color: t.accent,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.5,
           ),
-        );
-      },
+        ),
+        const SizedBox(height: 8),
+        if (p.topScores.isEmpty)
+          Text(
+            'Henüz kayıtlı tur yok.',
+            style: TextStyle(
+              color: t.ink.withValues(alpha: 0.5),
+              fontSize: 13,
+            ),
+          )
+        else
+          ...List.generate(p.topScores.length, (i) {
+            return _statRow(t, '#${i + 1}', '${p.topScores[i]} Puan');
+          }),
+      ],
     );
   }
 
-  Widget _statRow(String label, String val) {
+  Widget _statRow(GameTheme t, String label, String val) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             label,
             style: TextStyle(
-              color: _theme.ink.withValues(alpha: 0.7),
-              fontSize: 13,
+              color: t.ink.withValues(alpha: 0.7),
+              fontSize: 13.5,
             ),
           ),
           Text(
             val,
             style: TextStyle(
-              color: _theme.ink,
+              color: t.ink,
               fontSize: 14,
               fontWeight: FontWeight.w800,
             ),

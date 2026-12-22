@@ -33,6 +33,12 @@ class OrbitNode {
   double landAnim;
   double timedMax;
   double timedLeft;
+  double recoilX = 0.0;
+  double recoilY = 0.0;
+  double recoilVx = 0.0;
+  double recoilVy = 0.0;
+  double scaleSpring = 1.0;
+  double scaleVel = 0.0;
 
   OrbitNode({
     required this.index,
@@ -59,6 +65,12 @@ class OrbitNode {
     this.timedLeft = 3.2,
   }) : shieldStarts = shieldStarts ?? [];
 
+  void applyImpulse(double ix, double iy, double scaleImpulse) {
+    recoilVx += ix;
+    recoilVy += iy;
+    scaleVel += scaleImpulse;
+  }
+
   void update(double dt, double time, double slowFactor) {
     if (moveAmp > 0) {
       x = baseX + sin(time * moveSpeed + movePhase) * moveAmp;
@@ -70,8 +82,21 @@ class OrbitNode {
       }
     }
     if (landAnim > 0) {
-      landAnim = max(0.0, landAnim - dt * 2.5);
+      landAnim = max(0.0, landAnim - dt * 2.2);
     }
+
+    // Damped spring recoil
+    final ax = -220.0 * recoilX - 14.0 * recoilVx;
+    final ay = -220.0 * recoilY - 14.0 * recoilVy;
+    recoilVx += ax * dt;
+    recoilVy += ay * dt;
+    recoilX = (recoilX + recoilVx * dt).clamp(-14.0, 14.0);
+    recoilY = (recoilY + recoilVy * dt).clamp(-14.0, 14.0);
+
+    // Damped spring scale bounce
+    final sa = -260.0 * (scaleSpring - 1.0) - 14.0 * scaleVel;
+    scaleVel += sa * dt;
+    scaleSpring = (scaleSpring + scaleVel * dt).clamp(0.84, 1.22);
   }
 
   double currentCaptureRadius(double time) {
@@ -246,6 +271,13 @@ class GameEngine {
   double orbVx = 0.0;
   double orbVy = 0.0;
   double orbRadius = 9.5;
+  double currentOrbitRadius = 38.0;
+  double orbitRadiusVel = 0.0;
+  double orbitAngularBoost = 0.0;
+  double captureTetherAlpha = 0.0;
+  double orbStretch = 1.0;
+  double orbStretchVel = 0.0;
+  double orbHeading = 0.0;
   double gameOverCooldown = 0.0;
 
   // World entities
@@ -329,8 +361,14 @@ class GameEngine {
     isOrbiting = true;
     orbitAngle = pi * 0.35;
     orbitDir = 1;
-    orbX = startNode.x + cos(orbitAngle) * startNode.orbitRadius;
-    orbY = startNode.y + sin(orbitAngle) * startNode.orbitRadius;
+    currentOrbitRadius = startNode.orbitRadius;
+    orbitRadiusVel = 0.0;
+    orbitAngularBoost = 0.0;
+    captureTetherAlpha = 0.0;
+    orbStretch = 1.0;
+    orbStretchVel = 0.0;
+    orbX = startNode.x + cos(orbitAngle) * currentOrbitRadius;
+    orbY = startNode.y + sin(orbitAngle) * currentOrbitRadius;
     orbVx = 0;
     orbVy = 0;
 
@@ -373,8 +411,14 @@ class GameEngine {
     lastLeftNode = null;
     isOrbiting = true;
     orbitAngle = pi * 0.35;
-    orbX = target.x + cos(orbitAngle) * target.orbitRadius;
-    orbY = target.y + sin(orbitAngle) * target.orbitRadius;
+    currentOrbitRadius = target.orbitRadius;
+    orbitRadiusVel = 0.0;
+    orbitAngularBoost = 0.0;
+    captureTetherAlpha = 0.0;
+    orbStretch = 1.0;
+    orbStretchVel = 0.0;
+    orbX = target.x + cos(orbitAngle) * currentOrbitRadius;
+    orbY = target.y + sin(orbitAngle) * currentOrbitRadius;
     orbVx = 0;
     orbVy = 0;
     tideY = target.y - logicalHeight * 0.36;
@@ -556,14 +600,28 @@ class GameEngine {
     isOrbiting = false;
     bouncedThisFlight = false;
     lastLeftNode = currentNode;
+    captureTetherAlpha = 0.0;
     final speed = isFever ? baseLaunchSpeed * 1.12 : baseLaunchSpeed;
     orbVx = -orbitDir * sin(orbitAngle) * speed;
     orbVy = orbitDir * cos(orbitAngle) * speed;
+    orbHeading = atan2(orbVy, orbVx);
+    orbStretch = 1.38;
+    orbStretchVel = 0.0;
+
+    // Tactile opposite recoil on the node we pushed off from
+    currentNode.applyImpulse(-orbVx * 0.055, -orbVy * 0.055, -1.6);
 
     profile.totalLaunches += 1;
     NativeBridge.playSound('launch');
     NativeBridge.hapticLight();
     _spawnBurst(orbX, orbY, theme.primary, 10, speed: 140);
+    shockwaves.add(Shockwave(
+      x: orbX,
+      y: orbY,
+      maxRadius: 34,
+      maxLife: 0.25,
+      color: theme.accent,
+    ));
   }
 
   void update(double dt, GameTheme theme) {
@@ -663,12 +721,34 @@ class GameEngine {
     if (tideY < minTideY) tideY = minTideY;
 
     if (isOrbiting) {
-      orbitAngle = (orbitAngle +
-              orbitDir * currentNode.orbitSpeed * slowFactor * dt) %
-          (2 * pi);
-      orbX = currentNode.x + cos(orbitAngle) * currentNode.orbitRadius;
-      orbY = currentNode.y + sin(orbitAngle) * currentNode.orbitRadius;
-      trail.add(TrailPoint(orbX, orbY, 0.32));
+      orbitAngularBoost *= exp(-4.8 * dt);
+      captureTetherAlpha = max(0.0, captureTetherAlpha - dt * 2.2);
+
+      // Underdamped radial spring-damper so the orb visibly oscillates into orbit
+      final disp = currentOrbitRadius - currentNode.orbitRadius;
+      final springAcc = -185.0 * disp - 10.5 * orbitRadiusVel;
+      orbitRadiusVel += springAcc * dt;
+      currentOrbitRadius = (currentOrbitRadius + orbitRadiusVel * dt)
+          .clamp(10.0, currentNode.captureRadius * 1.48);
+
+      // Orb stretch spring back to 1.0
+      final stretchAcc = -240.0 * (orbStretch - 1.0) - 14.0 * orbStretchVel;
+      orbStretchVel += stretchAcc * dt;
+      orbStretch = (orbStretch + orbStretchVel * dt).clamp(0.72, 1.42);
+
+      final angSpeed = (currentNode.orbitSpeed + orbitAngularBoost) * slowFactor;
+      orbitAngle = (orbitAngle + orbitDir * angSpeed * dt) % (2 * pi);
+
+      final prevX = orbX;
+      final prevY = orbY;
+      orbX = currentNode.x + currentNode.recoilX + cos(orbitAngle) * currentOrbitRadius;
+      orbY = currentNode.y + currentNode.recoilY + sin(orbitAngle) * currentOrbitRadius;
+      final dxMove = orbX - prevX;
+      final dyMove = orbY - prevY;
+      if (dxMove * dxMove + dyMove * dyMove > 0.0001) {
+        orbHeading = atan2(dyMove, dxMove);
+      }
+      trail.add(TrailPoint(orbX, orbY, 0.34));
 
       // Timed node countdown
       if (currentNode.type == NodeType.timed) {
@@ -723,6 +803,14 @@ class GameEngine {
       orbVy -= gravity * dt;
       orbX += orbVx * dt;
       orbY += orbVy * dt;
+
+      // Fluid speed-based elongation along flight path
+      final spd = sqrt(orbVx * orbVx + orbVy * orbVy);
+      final targetStretch = 1.0 + (spd / 1350.0).clamp(0.0, 0.34);
+      orbStretch += (targetStretch - orbStretch) * (1.0 - exp(-14.0 * dt));
+      if (spd > 5.0) {
+        orbHeading = atan2(orbVy, orbVx);
+      }
 
       // Side wall bounces
       if (orbX - orbRadius < wallMargin) {
@@ -959,6 +1047,22 @@ class GameEngine {
       orbitDir = -orbitDir;
     }
     orbitAngle = entryAngle;
+
+    // Preserve real capture distance & incoming momentum for spring oscillation
+    currentOrbitRadius = dist.clamp(12.0, capR * 1.15);
+    final radialV = (dist > 1.0) ? (rx * orbVx + ry * orbVy) / dist : -200.0;
+    orbitRadiusVel = radialV.clamp(-380.0, 220.0) * 0.72;
+    if ((currentOrbitRadius - node.orbitRadius).abs() < 6.0 &&
+        orbitRadiusVel.abs() < 90.0) {
+      orbitRadiusVel = -145.0; // Guarantee a tactile magnetic settle ripple
+    }
+    orbitAngularBoost = (node.orbitSpeed * 0.8).clamp(1.3, 3.2);
+    captureTetherAlpha = 1.0;
+    orbStretch = 0.76;
+    orbStretchVel = 2.8;
+
+    // Subtle physical nudge & elastic scale bounce on the receiving node
+    node.applyImpulse(orbVx * 0.07, orbVy * 0.07, 2.0);
 
     currentNode = node;
     node.visited = true;

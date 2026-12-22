@@ -78,11 +78,11 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 6. Tactile Watchwork Nodes
+    // 6. Tactile Watchwork Nodes (with kinetic recoil offset)
     for (final node in engine.nodes) {
-      final sy = toScreenY(node.y);
+      final sy = toScreenY(node.y + node.recoilY);
       if (sy < -150 || sy > size.height + 150) continue;
-      _drawNode(canvas, node, toScreenX(node.x), sy, scale);
+      _drawNode(canvas, node, toScreenX(node.x + node.recoilX), sy, scale);
     }
 
     // 7. Faceted Crystal Shards
@@ -104,6 +104,36 @@ class GamePainter extends CustomPainter {
     // 9. Crisp dotted aim trajectory
     if (engine.isOrbiting && engine.state != GameState.gameOver) {
       _drawAimPreview(canvas, scale, toScreenX, toScreenY);
+    }
+
+    // 9b. Magnetic capture tether while settling into orbit
+    if (engine.isOrbiting &&
+        engine.state != GameState.gameOver &&
+        engine.captureTetherAlpha > 0.02) {
+      final n = engine.currentNode;
+      final pNode = Offset(
+        toScreenX(n.x + n.recoilX),
+        toScreenY(n.y + n.recoilY),
+      );
+      final pOrb = Offset(toScreenX(engine.orbX), toScreenY(engine.orbY));
+      final a = engine.captureTetherAlpha.clamp(0.0, 1.0);
+      canvas.drawLine(
+        pNode,
+        pOrb,
+        Paint()
+          ..color = theme.primary.withValues(alpha: a * 0.28)
+          ..strokeWidth = 5.0 * scale
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * scale),
+      );
+      canvas.drawLine(
+        pNode,
+        pOrb,
+        Paint()
+          ..color = theme.accent.withValues(alpha: a * 0.8)
+          ..strokeWidth = 1.4 * scale
+          ..strokeCap = StrokeCap.round,
+      );
     }
 
     // 10. Silky Ribbon Trail & Tactile Orb
@@ -271,9 +301,23 @@ class GamePainter extends CustomPainter {
     final isCurrent = node == engine.currentNode && engine.isOrbiting;
     final capR = node.currentCaptureRadius(engine.time) * scale;
     final orbR = node.orbitRadius * scale;
-    final discR = capR * 0.68;
-    final perfR = node.perfectRadius * scale;
+    final discR = capR * 0.68 * node.scaleSpring;
+    final perfR = node.perfectRadius * scale * node.scaleSpring;
     final center = Offset(sx, sy);
+
+    // Elastic landing resonance ring
+    if (node.landAnim > 0.02) {
+      final t = 1.0 - node.landAnim;
+      final pulseR = orbR * (0.85 + t * 0.55);
+      canvas.drawCircle(
+        center,
+        pulseR,
+        Paint()
+          ..color = theme.primary.withValues(alpha: node.landAnim * 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (2.2 * node.landAnim + 0.5) * scale,
+      );
+    }
 
     Color ringAccent = theme.accent;
     if (node.type == NodeType.boss) {
@@ -734,6 +778,15 @@ class GamePainter extends CustomPainter {
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 10 * scale),
     );
 
+    // Apply fluid squash & stretch along motion heading
+    final stretch = engine.orbStretch.clamp(0.72, 1.42);
+    final squash = 1.0 / sqrt(stretch);
+    canvas.save();
+    canvas.translate(sx, sy);
+    canvas.rotate(-engine.orbHeading);
+    canvas.scale(stretch, squash);
+    canvas.translate(-sx, -sy);
+
     if (skin == OrbSkinType.diamond) {
       final path = Path()
         ..moveTo(sx, sy - r * 1.25)
@@ -788,6 +841,8 @@ class GamePainter extends CustomPainter {
           ).createShader(orbRect),
       );
     }
+
+    canvas.restore();
   }
 
   void _drawGlassWaveTide(
