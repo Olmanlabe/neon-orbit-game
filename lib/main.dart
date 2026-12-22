@@ -3,6 +3,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'game_engine.dart';
 import 'game_painter.dart';
+import 'intro_overlay.dart';
 import 'native_bridge.dart';
 import 'shop_previews.dart';
 import 'skins_missions.dart';
@@ -13,16 +14,16 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   await NativeBridge.init();
-  runApp(const NeonOrbitApp());
+  runApp(const OrbelisApp());
 }
 
-class NeonOrbitApp extends StatelessWidget {
-  const NeonOrbitApp({super.key});
+class OrbelisApp extends StatelessWidget {
+  const OrbelisApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Neon Orbit',
+      title: 'Orbelis',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.light().copyWith(
         scaffoldBackgroundColor: const Color(0xFFF7F5F0),
@@ -48,6 +49,7 @@ class _GameScreenState extends State<GameScreen>
   bool _isDarkMode = false;
   bool _muted = false;
   bool _settingsOpen = false;
+  bool _showIntro = true;
 
   GameTheme get _theme => gameThemes[_selectedThemeIdx].resolved(_isDarkMode);
 
@@ -189,23 +191,42 @@ class _GameScreenState extends State<GameScreen>
               size: Size.infinite,
             ),
           ),
-          // Minimal HUD & Overlays
-          SafeArea(
-            child: Column(
-              children: [
-                _buildTopHud(),
-                if (_engine.state == GameState.playing) _buildComboBanner(),
-                if (_engine.state == GameState.playing) _buildActivePowerUps(),
-                Expanded(
-                  child: _engine.state == GameState.menu
-                      ? _buildMenuOverlay()
-                      : (_engine.state == GameState.gameOver
-                          ? _buildGameOverOverlay()
-                          : const IgnorePointer(child: SizedBox.expand())),
+          // Minimal HUD & Overlays (fade in smoothly as launch intro finishes)
+          AnimatedOpacity(
+            opacity: _showIntro ? 0.0 : 1.0,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOut,
+            child: IgnorePointer(
+              ignoring: _showIntro,
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    _buildTopHud(),
+                    if (_engine.state == GameState.playing) _buildComboBanner(),
+                    if (_engine.state == GameState.playing)
+                      _buildActivePowerUps(),
+                    Expanded(
+                      child: _engine.state == GameState.menu
+                          ? _buildMenuOverlay()
+                          : (_engine.state == GameState.gameOver
+                              ? _buildGameOverOverlay()
+                              : const IgnorePointer(child: SizedBox.expand())),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
+          // Cinematic Launch Intro
+          if (_showIntro)
+            LaunchIntroOverlay(
+              theme: _theme,
+              onFinished: () {
+                if (mounted) {
+                  setState(() => _showIntro = false);
+                }
+              },
+            ),
         ],
       ),
     );
@@ -415,7 +436,7 @@ class _GameScreenState extends State<GameScreen>
                                 ? 'GÜNLÜK PARKUR'
                                 : (_engine.mode == GameMode.zen
                                     ? 'ZEN MODU'
-                                    : 'NEON ORBIT'))),
+                                    : 'ORBELIS'))),
                     style: TextStyle(
                       color: (_engine.mode == GameMode.sprint &&
                               _engine.sprintTimeLeft <= 10)
@@ -523,7 +544,7 @@ class _GameScreenState extends State<GameScreen>
         children: [
           const SizedBox(height: 22),
           Text(
-            'NEON ORBIT',
+            'ORBELIS',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: _theme.ink,
