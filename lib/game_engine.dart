@@ -8,7 +8,9 @@ enum GameState { menu, playing, gameOver }
 
 enum GameMode { classic, daily, sprint, zen }
 
-enum NodeType { normal, timed, reverse, gravity, boss, treasure }
+enum DailyRule { diamondRain, fastOrbits, laserStorm, lowGravity }
+
+enum NodeType { normal, timed, reverse, gravity, boss, treasure, boost }
 
 enum PowerUpType { magnet, shield, slowMo }
 
@@ -32,6 +34,7 @@ class OrbitNode {
   double shieldRotSpeed;
   bool smashed;
   bool visited;
+  bool boostUsed = false;
   double landAnim;
   double timedMax;
   double timedLeft;
@@ -368,6 +371,65 @@ class GameEngine {
   double aimCurrX = 0.0;
   double aimCurrY = 0.0;
   int _lastAimTickStep = 0;
+
+  static DailyRule get todayDailyRule {
+    final seed = int.tryParse(todayDateKey) ?? 20261223;
+    return DailyRule.values[seed % DailyRule.values.length];
+  }
+
+  DailyRule? get activeDailyRule =>
+      (!isTutorial && mode == GameMode.daily) ? todayDailyRule : null;
+
+  static String dailyRuleTitle(DailyRule rule) {
+    switch (rule) {
+      case DailyRule.diamondRain:
+        return 'Elmas Yağmuru 2x';
+      case DailyRule.fastOrbits:
+        return 'Hızlı Yörüngeler';
+      case DailyRule.laserStorm:
+        return 'Lazer Fırtınası';
+      case DailyRule.lowGravity:
+        return 'Süper Sıçrayış';
+    }
+  }
+
+  static String dailyRuleSubtitle(DailyRule rule) {
+    switch (rule) {
+      case DailyRule.diamondRain:
+        return 'Tüm kristaller 2 kat ♦ verir';
+      case DailyRule.fastOrbits:
+        return 'Yörüngeler +%35 hızlı · puan +%25';
+      case DailyRule.laserStorm:
+        return 'Daha fazla lazer · kırınca +2 ♦';
+      case DailyRule.lowGravity:
+        return 'Düşük yerçekimi · dev yörünge kavisleri';
+    }
+  }
+
+  double get effectiveGravity =>
+      activeDailyRule == DailyRule.lowGravity ? gravity * 0.84 : gravity;
+
+  int get nodesToRecord {
+    if (mode != GameMode.classic ||
+        state != GameState.playing ||
+        isTutorial ||
+        passedRecordLine ||
+        bestHeight <= 50) {
+      return 0;
+    }
+    final rem = bestHeight - currentNode.y;
+    if (rem <= 0) return 0;
+    int count = 0;
+    for (final n in nodes) {
+      if (n.y > currentNode.y + 8 && n.y <= bestHeight + 35) {
+        count++;
+      }
+    }
+    if (count == 0) {
+      count = (rem / 172.0).ceil();
+    }
+    return count.clamp(1, 99);
+  }
 
   double get effectiveMaxAimDrag => sensitiveAim ? 94.0 : maxAimDrag;
 
@@ -798,12 +860,15 @@ class GameEngine {
       }
     }
 
+    final dRule = activeDailyRule;
     NodeType type = NodeType.normal;
     if (!isZen) {
       if (idx % 25 == 0) {
         type = NodeType.boss;
       } else if (idx >= 12 && idx % 13 == 0) {
         type = NodeType.treasure;
+      } else if (idx >= 10 && _rng.nextDouble() < 0.065) {
+        type = NodeType.boost;
       } else if (idx >= 15 && _rng.nextDouble() < 0.16) {
         type = NodeType.gravity;
       } else if (idx >= 12 && _rng.nextDouble() < 0.16) {
@@ -811,22 +876,26 @@ class GameEngine {
       } else if (idx >= 8 && _rng.nextDouble() < 0.18) {
         type = NodeType.timed;
       }
+    } else if (idx >= 10 && _rng.nextDouble() < 0.06) {
+      type = NodeType.boost;
     } else if (idx >= 10 && _rng.nextDouble() < 0.15) {
       type = NodeType.gravity;
     }
 
     double capR = (45.0 - difficulty * 11.0).clamp(32.0, 46.0);
     if (type == NodeType.boss) capR = 52.0;
-    if (type == NodeType.treasure) capR = 49.0;
+    if (type == NodeType.treasure || type == NodeType.boost) capR = 49.0;
     final perfR = capR * 0.40;
     final orbR = capR * 0.82;
     double orbSpd = 2.9 + difficulty * 1.85;
     if (type == NodeType.reverse) orbSpd *= 1.18;
+    if (dRule == DailyRule.fastOrbits) orbSpd *= 1.35;
 
     double moveAmp = 0;
     double moveSpd = 0;
     if (type != NodeType.boss &&
         type != NodeType.treasure &&
+        type != NodeType.boost &&
         idx >= 5 &&
         _rng.nextDouble() < (0.24 + difficulty * 0.42)) {
       final roomLeft = newX - 58.0;
@@ -846,7 +915,10 @@ class GameEngine {
     final shields = <double>[];
     double shieldSweep = 0.85;
     double shieldRot = 0.0;
-    if (!isZen && type != NodeType.treasure) {
+    if (!isZen && type != NodeType.treasure && type != NodeType.boost) {
+      final laserChance = dRule == DailyRule.laserStorm
+          ? (0.48 + difficulty * 0.40)
+          : (0.26 + difficulty * 0.45);
       if (type == NodeType.boss) {
         final startA = _rng.nextDouble() * 2 * pi;
         shields.add(startA);
@@ -855,7 +927,7 @@ class GameEngine {
         shieldRot = 1.9 * (_rng.nextBool() ? 1.0 : -1.0);
       } else if (idx >= 6 &&
           idx % 10 != 0 &&
-          _rng.nextDouble() < (0.26 + difficulty * 0.45)) {
+          _rng.nextDouble() < laserChance) {
         final startA = _rng.nextDouble() * 2 * pi;
         shields.add(startA);
         if (idx >= 18 && _rng.nextDouble() < (0.22 + difficulty * 0.35)) {
@@ -1368,7 +1440,7 @@ class GameEngine {
         }
       }
 
-      orbVy -= gravity * dt;
+      orbVy -= effectiveGravity * dt;
       orbX += orbVx * dt;
       orbY += orbVy * dt;
 
@@ -1539,12 +1611,13 @@ class GameEngine {
           final dy = orbY - sh.y;
           if (dx * dx + dy * dy <= 24.0 * 24.0) {
             sh.collected = true;
-            runShards += 1;
-            if (!devMode) totalShards += 1;
+            final shardGain = activeDailyRule == DailyRule.diamondRain ? 2 : 1;
+            runShards += shardGain;
+            if (!devMode) totalShards += shardGain;
             final pts = isFever ? 30 : 15;
             score += pts;
             _checkBestScore();
-            _progressMission(MissionKind.collectShards, 1, theme);
+            _progressMission(MissionKind.collectShards, shardGain, theme);
             _progressMission(MissionKind.reachScore, score, theme,
                 absolute: true);
             if (!isFever) _addFever(0.17, theme);
@@ -1593,6 +1666,10 @@ class GameEngine {
                 node.smashed = true;
                 const smashPts = 50;
                 score += smashPts;
+                if (activeDailyRule == DailyRule.laserStorm) {
+                  runShards += 2;
+                  if (!devMode) totalShards += 2;
+                }
                 _checkBestScore();
                 if (!devMode) profile.totalShieldsSmashed += 1;
                 _progressMission(MissionKind.smashShield, 1, theme);
@@ -1878,7 +1955,10 @@ class GameEngine {
     }
 
     final comboBonus = (combo > 1 ? combo * 6 : 0);
-    final basePts = (12 + comboBonus) * mult;
+    final rawPts = (12 + comboBonus) * mult;
+    final basePts = activeDailyRule == DailyRule.fastOrbits
+        ? (rawPts * 1.25).round()
+        : rawPts;
     score += basePts;
 
     final burstCount = 14 + min(combo, 10) * 5;
@@ -2005,6 +2085,55 @@ class GameEngine {
         fontSize: 19,
         maxLife: 1.15,
       ));
+    }
+
+    // Rare Super Launch Boost Node: rockets orb 2 nodes upward with temporary shield!
+    if (node.type == NodeType.boost && !node.boostUsed && !isTutorial) {
+      node.boostUsed = true;
+      OrbitNode? target;
+      for (final n in nodes) {
+        if (n.index == node.index + 2) {
+          target = n;
+          break;
+        }
+      }
+      target ??= nodes.lastWhere(
+        (n) => n.index > node.index,
+        orElse: () => node,
+      );
+      if (target != node) {
+        const double tFlight = 0.62;
+        orbX = node.x;
+        orbY = node.y;
+        final dx = target.baseX - orbX;
+        final dy = target.y - orbY;
+        orbVx = dx / tFlight;
+        orbVy = (dy + 0.5 * effectiveGravity * tFlight * tFlight) / tFlight;
+        isOrbiting = false;
+        lastLeftNode = node;
+        invulnTimeLeft = max(invulnTimeLeft, 2.2);
+        shakeIntensity = 9.0;
+        camZoom = 1.045;
+        NativeBridge.playSound('fever');
+        NativeBridge.hapticHeavy();
+        _spawnBurst(node.x, node.y, theme.secondary, 26, speed: 270);
+        _spawnBurst(node.x, node.y, theme.gold, 16, speed: 210);
+        shockwaves.add(Shockwave(
+          x: node.x,
+          y: node.y,
+          maxRadius: capR * 2.8,
+          maxLife: 0.72,
+          color: theme.secondary,
+        ));
+        floatingTexts.add(FloatingText(
+          text: 'SÜPER FIRLATMA!',
+          x: logicalWidth / 2,
+          y: node.y + 68,
+          color: theme.secondary,
+          fontSize: 20,
+          maxLife: 1.15,
+        ));
+      }
     }
 
     // Controlled 4-stage Interactive Tutorial progression

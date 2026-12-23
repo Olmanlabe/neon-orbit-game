@@ -793,6 +793,8 @@ class GamePainter extends CustomPainter {
     Color ringAccent = theme.accent;
     if (node.type == NodeType.boss || node.type == NodeType.treasure) {
       ringAccent = theme.gold;
+    } else if (node.type == NodeType.boost) {
+      ringAccent = const Color(0xFF18C991);
     } else if (node.type == NodeType.gravity) {
       ringAccent = const Color(0xFF7C5CFC);
     } else if (node.type == NodeType.reverse) {
@@ -809,6 +811,17 @@ class GamePainter extends CustomPainter {
         capR * 1.48,
         theme.gold,
         0.34 * glowPulse,
+      );
+    }
+
+    if (node.type == NodeType.boost && !node.boostUsed) {
+      final glowPulse = 0.72 + 0.28 * sin(engine.time * 5.8);
+      _drawSoftGlow(
+        canvas,
+        center,
+        capR * 1.42,
+        ringAccent,
+        0.30 * glowPulse,
       );
     }
 
@@ -1109,6 +1122,26 @@ class GamePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round;
       canvas.drawArc(rRect, spin, 1.1, false, rp);
       canvas.drawArc(rRect, spin + pi, 1.1, false, rp);
+    }
+
+    if (node.type == NodeType.boost && !node.boostUsed) {
+      final bob = sin(engine.time * 6.0) * 2.2 * scale;
+      final cp = Paint()
+        ..color = ringAccent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0 * scale
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      for (int k = 0; k < 2; k++) {
+        final cy = center.dy + (k * 6.0 - 2.5) * scale - bob;
+        final w = 6.2 * scale;
+        final h = 4.2 * scale;
+        final chev = Path()
+          ..moveTo(center.dx - w, cy + h)
+          ..lineTo(center.dx, cy - h * 0.6)
+          ..lineTo(center.dx + w, cy + h);
+        canvas.drawPath(chev, cp);
+      }
     }
 
     // Luminous Vermilion-Coral Laser Hazard Arcs
@@ -1473,7 +1506,7 @@ class GamePainter extends CustomPainter {
 
     const double stepDt = 0.032;
     for (int i = 1; i <= 12; i++) {
-      vy -= GameEngine.gravity * stepDt;
+      vy -= engine.effectiveGravity * stepDt;
       px += vx * stepDt;
       py += vy * stepDt;
       if (px - engine.orbRadius < GameEngine.wallMargin) {

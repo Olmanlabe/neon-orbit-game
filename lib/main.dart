@@ -353,6 +353,19 @@ class _GameScreenState extends State<GameScreen>
     _engine.abandonRunToMenu();
   }
 
+  Future<void> _restartFromPause() async {
+    _countdownToken++;
+    await _pausePopupCtrl.reverse();
+    if (!mounted) return;
+    setState(() {
+      _showPausePopup = false;
+      _countdownValue = 0;
+      _pausedOverlay = false;
+      _lastElapsed = null;
+    });
+    _engine.startGame();
+  }
+
   void _toggleSfx() {
     setState(() {
       _sfxEnabled = !_sfxEnabled;
@@ -1190,8 +1203,8 @@ class _GameScreenState extends State<GameScreen>
           ),
           (
             GameMode.daily,
-            'Günlük',
-            'Herkes için aynı günlük parkur düzeni',
+            'Günlük · ${GameEngine.dailyRuleTitle(GameEngine.todayDailyRule)}',
+            GameEngine.dailyRuleSubtitle(GameEngine.todayDailyRule),
             'Bugün ${_engine.dailyBest}',
           ),
           (
@@ -2420,7 +2433,8 @@ class _GameScreenState extends State<GameScreen>
                         : (_engine.isFever
                             ? 'Aşırı Yük 2x'
                             : (_engine.mode == GameMode.daily
-                                ? 'Günlük'
+                                ? GameEngine.dailyRuleTitle(
+                                    GameEngine.todayDailyRule)
                                 : (_engine.mode == GameMode.zen
                                     ? 'Zen'
                                     : 'Orbelis'))),
@@ -2428,7 +2442,9 @@ class _GameScreenState extends State<GameScreen>
                       color: (_engine.mode == GameMode.sprint &&
                               _engine.sprintTimeLeft <= 10)
                           ? _theme.danger
-                          : _theme.ink.withValues(alpha: 0.5),
+                          : (_engine.mode == GameMode.daily
+                              ? _theme.gold
+                              : _theme.ink.withValues(alpha: 0.5)),
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 1.2,
@@ -2460,6 +2476,32 @@ class _GameScreenState extends State<GameScreen>
                       ),
                     ),
                   ),
+                  if (_engine.nodesToRecord >= 1 &&
+                      _engine.nodesToRecord <= 5) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _theme.gold.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _theme.gold.withValues(alpha: 0.32),
+                        ),
+                      ),
+                      child: Text(
+                        '★ Rekora ${_engine.nodesToRecord} düğüm',
+                        style: TextStyle(
+                          color: _theme.gold,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             )
@@ -3330,41 +3372,81 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
               const SizedBox(height: 12),
-              // Return to Main Menu (uses same persistence & menu transition as losing)
-              _ScaleTap(
-                onTap: _quitToMenuFromPause,
-                child: Container(
-                  width: double.infinity,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: t.danger.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: t.danger.withValues(alpha: 0.24),
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.home_rounded,
-                        color: t.danger,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Ana Menüye Dön',
-                        style: TextStyle(
-                          color: t.danger,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
+              // Instant Restart & Return to Main Menu (balanced 2-button row)
+              Row(
+                children: [
+                  Expanded(
+                    child: _ScaleTap(
+                      onTap: _restartFromPause,
+                      child: Container(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: t.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: t.primary.withValues(alpha: 0.28),
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.replay_rounded,
+                              color: t.primary,
+                              size: 17,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Yeniden',
+                              style: TextStyle(
+                                color: t.primary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ScaleTap(
+                      onTap: _quitToMenuFromPause,
+                      child: Container(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: t.danger.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: t.danger.withValues(alpha: 0.24),
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.home_rounded,
+                              color: t.danger,
+                              size: 17,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Ana Menü',
+                              style: TextStyle(
+                                color: t.danger,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
