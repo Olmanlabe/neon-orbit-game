@@ -292,6 +292,9 @@ class GameEngine {
   int sprintBest = 0;
   double bestHeight = 0.0;
   bool passedRecordLine = false;
+  double recordBannerTimer = 0.0;
+  double camZoom = 1.0;
+  double flowIntensity = 0.0;
   int runShards = 0;
   int totalShards = 0;
   double sprintTimeLeft = sprintDuration;
@@ -304,6 +307,7 @@ class GameEngine {
   bool isNewBest = false;
   bool usedRevive = false;
   bool bouncedThisFlight = false;
+  VoidCallback? onHudChanged;
 
   // Slingshot drag-to-aim state (screen coordinates)
   bool isAiming = false;
@@ -467,6 +471,9 @@ class GameEngine {
     isNewBest = false;
     sprintTimeLeft = sprintDuration;
     passedRecordLine = mode != GameMode.classic || bestHeight <= 50;
+    recordBannerTimer = 0.0;
+    camZoom = 1.0;
+    flowIntensity = 0.0;
     usedRevive = false;
     bouncedThisFlight = false;
     feverMeter = 0.0;
@@ -533,12 +540,16 @@ class GameEngine {
   void startGame() {
     resetWorld(toMenu: false);
     profile.totalGames += 1;
-    profile.saveStats();
     NativeBridge.playSound('launch');
-    NativeBridge.startMusic();
-    _syncMusicIntensity();
     NativeBridge.hapticLight();
     onStateChanged?.call();
+    Future.delayed(const Duration(milliseconds: 70), () {
+      profile.saveStats();
+      if (state == GameState.playing) {
+        NativeBridge.startMusic();
+        _syncMusicIntensity();
+      }
+    });
   }
 
   bool canRevive() =>
@@ -976,12 +987,15 @@ class GameEngine {
       if (feverTimeLeft == 0) {
         feverMeter = 0.0;
         _syncMusicIntensity();
-        onStateChanged?.call();
+        onHudChanged?.call();
       }
     }
 
     if (comboPopAnim > 0) {
       comboPopAnim = max(0.0, comboPopAnim - dt * 2.4);
+    }
+    if (recordBannerTimer > 0) {
+      recordBannerTimer = max(0.0, recordBannerTimer - dt);
     }
     if (comboTimeLeft > 0) {
       final timerRate = isAiming ? 0.65 : 1.0;
@@ -989,9 +1003,24 @@ class GameEngine {
       if (comboTimeLeft == 0 && combo > 0) {
         combo = 0;
         _syncMusicIntensity();
-        onStateChanged?.call();
+        onHudChanged?.call();
       }
     }
+
+    // 5x+ Flow State smooth visual & atmospheric intensity
+    final targetFlow = (combo >= 5 || isFever) ? 1.0 : 0.0;
+    flowIntensity += (targetFlow - flowIntensity) * (1.0 - exp(-4.5 * dt));
+
+    // Dynamic camera zoom: pulls back gently during flight & flow state, settles warmly in orbit
+    final double targetZoom;
+    if (!isOrbiting) {
+      targetZoom = flowIntensity > 0.3 ? 0.935 : 0.955;
+    } else if (isAiming && hasValidAim) {
+      targetZoom = 1.0 - aimPower * 0.028;
+    } else {
+      targetZoom = 1.0;
+    }
+    camZoom += (targetZoom - camZoom) * (1.0 - exp(-6.2 * dt));
 
     // Camera follows orb upward as it flies
     if (!isOrbiting && orbY > targetCamY) {
@@ -1004,22 +1033,38 @@ class GameEngine {
         bestHeight > 50 &&
         orbY >= bestHeight) {
       passedRecordLine = true;
+      recordBannerTimer = 1.9;
       NativeBridge.playSound('unlock');
       NativeBridge.hapticMedium();
+      // Shatter the record line with golden sparkles across the width of the screen
+      for (int i = 0; i < 24; i++) {
+        final sx = 24.0 + (logicalWidth - 48.0) * (i / 23.0);
+        final a = -pi / 2 + (_rng.nextDouble() - 0.5) * 1.6;
+        final spd = 70.0 + _rng.nextDouble() * 140.0;
+        particles.add(Particle(
+          x: sx,
+          y: bestHeight,
+          vx: cos(a) * spd,
+          vy: sin(a) * spd + 80.0,
+          size: 2.2 + _rng.nextDouble() * 2.6,
+          maxLife: 0.65 + _rng.nextDouble() * 0.45,
+          color: i.isEven ? theme.gold : Colors.white,
+        ));
+      }
       shockwaves.add(Shockwave(
         x: orbX,
         y: orbY,
-        maxRadius: 130,
-        maxLife: 0.55,
+        maxRadius: 145,
+        maxLife: 0.60,
         color: theme.gold,
       ));
       floatingTexts.add(FloatingText(
-        text: 'REKOR GEÇİLDİ!',
+        text: 'YENİ REKOR!',
         x: logicalWidth / 2,
-        y: orbY + 42,
+        y: orbY + 46,
         color: theme.gold,
         fontSize: 22,
-        maxLife: 1.1,
+        maxLife: 1.25,
       ));
     }
 
@@ -1640,6 +1685,12 @@ class GameEngine {
     if (isPerfect) {
       final centerPts = 15 * mult;
       score += centerPts;
+      hitStopLeft = 0.032; // Crisp 32ms tactile micro hit-stop on center lock
+      camZoom = 1.018;
+      if (combo < 2) {
+        NativeBridge.playSound('perfect', combo: 1);
+        NativeBridge.hapticMedium();
+      }
       if (!isFever) _addFever(0.12, theme);
       floatingTexts.add(FloatingText(
         text: 'MERKEZ! +$centerPts',
@@ -1676,7 +1727,38 @@ class GameEngine {
 
     _checkBestScore();
     _progressMission(MissionKind.reachScore, score, theme, absolute: true);
-    onStateChanged?.call();
+    _checkBadges(theme);
+    onHudChanged?.call();
+  }
+
+  void _checkBadges(GameTheme theme) {
+    if (mode == GameMode.zen) return;
+    final checks = <(String, bool)>[
+      ('first_climb', score >= 500),
+      ('combo_master', combo >= 8 || profile.allTimeMaxCombo >= 8),
+      ('sky_walker', score >= 2000),
+      ('wall_artist', profile.totalCloseCalls >= 15),
+      ('shield_breaker', profile.totalShieldsSmashed >= 10),
+      ('veteran', profile.totalGames >= 25),
+    ];
+    for (final entry in checks) {
+      final id = entry.$1;
+      if (!entry.$2 || profile.unlockedBadges.contains(id)) continue;
+      final badge = masteryBadges.firstWhere((b) => b.id == id);
+      profile.saveUnlockBadge(id);
+      totalShards += badge.rewardShards;
+      runShards += badge.rewardShards;
+      NativeBridge.setInt('total_shards', totalShards);
+      NativeBridge.playSound('mission');
+      floatingTexts.add(FloatingText(
+        text: '${badge.title.toUpperCase()}! +${badge.rewardShards} ♦',
+        x: logicalWidth / 2,
+        y: orbY + 72,
+        color: theme.gold,
+        fontSize: 17,
+        maxLife: 1.35,
+      ));
+    }
   }
 
   void _progressMission(

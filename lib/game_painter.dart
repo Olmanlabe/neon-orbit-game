@@ -49,19 +49,31 @@ class GamePainter extends CustomPainter {
     double toScreenX(double wx) => wx * scale;
     double toScreenY(double wy) => size.height * 0.72 - (wy - engine.camY) * scale;
 
-    // 1. Studio / Theme background gradient
+    // 1. Altitude-evolving Studio / Theme background gradient
     final bgRect = Offset.zero & size;
+    final altitudeFrac = ((engine.camY - 120.0) / 5500.0).clamp(0.0, 1.0);
     final feverPulse =
         engine.isFever ? (0.08 + 0.05 * sin(engine.time * 10)) : 0.0;
     final slowTint = engine.slowMoTimeLeft > 0 ? 0.07 : 0.0;
 
+    // Subtle sky evolution as player climbs higher (respects Light & Dark themes)
+    final altTopTarget = theme.isLight
+        ? Color.lerp(theme.bgTop, theme.secondary, 0.16)!
+        : Color.lerp(theme.bgTop, Colors.black, 0.35)!;
+    final altBotTarget = theme.isLight
+        ? Color.lerp(theme.bgBottom, theme.accent, 0.14)!
+        : Color.lerp(theme.bgBottom, theme.secondary, 0.12)!;
+
+    final baseTop = Color.lerp(theme.bgTop, altTopTarget, altitudeFrac)!;
+    final baseBot = Color.lerp(theme.bgBottom, altBotTarget, altitudeFrac)!;
+
     final topColor = Color.lerp(
-      Color.lerp(theme.bgTop, theme.gold, feverPulse)!,
+      Color.lerp(baseTop, theme.gold, feverPulse)!,
       theme.isLight ? const Color(0xFFE4E7F2) : const Color(0xFF1A1E33),
       slowTint,
     )!;
     final bottomColor =
-        Color.lerp(theme.bgBottom, theme.primary, feverPulse * 0.45)!;
+        Color.lerp(baseBot, theme.primary, feverPulse * 0.45)!;
 
     canvas.drawRect(
       bgRect,
@@ -74,14 +86,22 @@ class GamePainter extends CustomPainter {
     );
 
     canvas.save();
+    // Dynamic camera zoom centered around the play focal area
+    if ((engine.camZoom - 1.0).abs() > 0.0005) {
+      final zx = size.width * 0.5;
+      final zy = size.height * 0.58;
+      canvas.translate(zx, zy);
+      canvas.scale(engine.camZoom, engine.camZoom);
+      canvas.translate(-zx, -zy);
+    }
     if (engine.shakeIntensity > 0.2) {
       final dx = (_shakeRng.nextDouble() * 2 - 1) * engine.shakeIntensity * scale;
       final dy = (_shakeRng.nextDouble() * 2 - 1) * engine.shakeIntensity * scale;
       canvas.translate(dx, dy);
     }
 
-    // 2. Theme-specific Atmosphere (Studio / Petals / Grid / Aurora / Royal Gold / Prism)
-    _drawStudioAtmosphere(canvas, size, scale, logicalH);
+    // 2. Theme-specific Atmosphere (evolves subtly with altitude)
+    _drawStudioAtmosphere(canvas, size, scale, logicalH, altitudeFrac);
 
     // 3. Record line
     if (engine.state != GameState.menu && engine.bestHeight > 50) {
@@ -254,6 +274,49 @@ class GamePainter extends CustomPainter {
     }
 
     canvas.restore();
+
+    // 14. 5x+ Flow State subtle breathing golden edge vignette (zero blur passes!)
+    if (engine.flowIntensity > 0.02 && engine.state == GameState.playing) {
+      final breath = 0.72 + 0.28 * sin(engine.time * 4.2);
+      final edgeA = 0.17 * engine.flowIntensity * breath;
+      final edgeW = size.width * 0.14;
+      final leftRect = Rect.fromLTWH(0, 0, edgeW, size.height);
+      final rightRect = Rect.fromLTWH(size.width - edgeW, 0, edgeW, size.height);
+      canvas.drawRect(
+        leftRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [theme.gold.withValues(alpha: edgeA), Colors.transparent],
+          ).createShader(leftRect),
+      );
+      canvas.drawRect(
+        rightRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.centerRight,
+            end: Alignment.centerLeft,
+            colors: [theme.gold.withValues(alpha: edgeA), Colors.transparent],
+          ).createShader(rightRect),
+      );
+    }
+
+    // 15. Personal Record breakthrough golden top glow sweep
+    if (engine.recordBannerTimer > 0 && engine.state == GameState.playing) {
+      final t = (engine.recordBannerTimer / 1.9).clamp(0.0, 1.0);
+      final flashA = sin(t * pi) * 0.24;
+      final topRect = Rect.fromLTWH(0, 0, size.width, size.height * 0.16);
+      canvas.drawRect(
+        topRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [theme.gold.withValues(alpha: flashA), Colors.transparent],
+          ).createShader(topRect),
+      );
+    }
   }
 
   void _drawStudioAtmosphere(
@@ -261,11 +324,12 @@ class GamePainter extends CustomPainter {
     Size size,
     double scale,
     double logicalH,
+    double altitudeFrac,
   ) {
-    // Diagonal studio light shafts (prismatic for Cosmic Prism!)
+    // Diagonal studio light shafts gently shifting angle as altitude climbs
     canvas.save();
     canvas.translate(size.width * 0.15, -size.height * 0.1);
-    canvas.rotate(-0.52);
+    canvas.rotate(-0.52 + altitudeFrac * 0.26);
     for (int i = 0; i < 3; i++) {
       final left = i * 135.0 * scale;
       final w = (58.0 + (i % 2) * 34.0) * scale;
@@ -1204,6 +1268,21 @@ class GamePainter extends CustomPainter {
     final power = engine.aimPower;
     final aimColor = Color.lerp(theme.accent, theme.primary, power)!;
     final orbScreen = Offset(toScreenX(engine.orbX), toScreenY(engine.orbY));
+
+    // Delicate tightening focus ring around the current node reflecting pull tension
+    final nodeCenter = Offset(
+      toScreenX(engine.currentNode.x + engine.currentNode.recoilX),
+      toScreenY(engine.currentNode.y + engine.currentNode.recoilY),
+    );
+    final focusR = (engine.currentNode.captureRadius * (1.22 - power * 0.28)) * scale;
+    canvas.drawCircle(
+      nodeCenter,
+      focusR,
+      Paint()
+        ..color = aimColor.withValues(alpha: 0.16 + power * 0.34)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (1.1 + power * 0.9) * scale,
+    );
 
     final speed = engine.aimLaunchSpeed;
     final dirX = engine.aimVx / speed;

@@ -42,10 +42,12 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late final GameEngine _engine;
   late final Ticker _ticker;
+  late final AnimationController _menuVeilCtrl;
   final ValueNotifier<int> _frameTick = ValueNotifier<int>(0);
+  final ValueNotifier<int> _blurCanvasTick = ValueNotifier<int>(0);
   final ValueNotifier<int> _hudTick = ValueNotifier<int>(0);
   Duration? _lastElapsed;
   double _hudAccum = 0.0;
@@ -68,13 +70,27 @@ class _GameScreenState extends State<GameScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _menuVeilCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+      value: 1.0,
+    );
     _engine = GameEngine();
+    _engine.onHudChanged = () {
+      _hudTick.value++;
+    };
     _engine.onStateChanged = () {
-      if (mounted) {
-        setState(() {});
-        _hudTick.value++;
-        _frameTick.value++;
+      if (!mounted) return;
+      if (_engine.state == GameState.playing) {
+        // Freeze the cached frosted veil texture and hardware-fade it out smoothly
+        _menuVeilCtrl.reverse();
+      } else {
+        _blurCanvasTick.value++;
+        _menuVeilCtrl.forward();
       }
+      setState(() {});
+      _hudTick.value++;
+      _frameTick.value++;
     };
     _loadPrefs();
     _ticker = createTicker(_onTick)..start();
@@ -116,6 +132,7 @@ class _GameScreenState extends State<GameScreen>
     });
     _hudTick.value++;
     _frameTick.value++;
+    _blurCanvasTick.value++;
   }
 
   void _onTick(Duration elapsed) {
@@ -126,7 +143,7 @@ class _GameScreenState extends State<GameScreen>
     _engine.update(dt, _theme);
 
     if (_engine.state == GameState.playing) {
-      // Pure canvas repaint at native refresh rate (zero widget-tree rebuilds!)
+      // Pure sharp canvas repaint at native 60/120fps (zero blur & zero widget rebuilds!)
       _frameTick.value++;
       _hudAccum += dt;
       final hudChanged = _engine.score != _lastHudScore ||
@@ -144,11 +161,12 @@ class _GameScreenState extends State<GameScreen>
         _hudTick.value++;
       }
     } else {
-      // Smooth 30fps ambient background behind blurred menu / game-over
+      // Smooth 30fps ambient background behind top/bottom frosted veil
       _menuAccum += dt;
       if (_menuAccum >= 1.0 / 30.0) {
         _menuAccum = 0.0;
         _frameTick.value++;
+        _blurCanvasTick.value++;
       }
     }
   }
@@ -518,7 +536,9 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.removeObserver(this);
     NativeBridge.stopMusic();
     _ticker.dispose();
+    _menuVeilCtrl.dispose();
     _frameTick.dispose();
+    _blurCanvasTick.dispose();
     _hudTick.dispose();
     super.dispose();
   }
@@ -526,9 +546,6 @@ class _GameScreenState extends State<GameScreen>
   @override
   Widget build(BuildContext context) {
     final topPad = MediaQuery.of(context).padding.top;
-    final targetBlur = _engine.state == GameState.menu
-        ? 5.5
-        : (_engine.state == GameState.gameOver ? 4.5 : 0.0);
     final uiReveal = _showIntro ? _introReveal : 1.0;
 
     final liveCanvas = RepaintBoundary(
@@ -542,12 +559,73 @@ class _GameScreenState extends State<GameScreen>
       ),
     );
 
+    // Cached constant-sigma top & bottom frosted veil (transparent crystal-clear center!).
+    // Driven by _blurCanvasTick (freezes immediately when OYNA is tapped so FadeTransition
+    // only blends a static GPU texture from 1.0 -> 0.0 with ZERO blur cost!).
+    final cachedFrostedVeil = RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: [0.0, 0.24, 0.39, 0.62, 0.77, 1.0],
+              colors: [
+                Colors.white,
+                Colors.white,
+                Colors.transparent,
+                Colors.transparent,
+                Colors.white,
+                Colors.white,
+              ],
+            ).createShader(bounds),
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: 5.2,
+                sigmaY: 5.2,
+                tileMode: TileMode.clamp,
+              ),
+              child: CustomPaint(
+                painter: GamePainter(
+                  engine: _engine,
+                  theme: _theme,
+                  repaint: _blurCanvasTick,
+                ),
+                size: Size.infinite,
+              ),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0.0, 0.26, 0.42, 0.60, 0.78, 1.0],
+                colors: [
+                  _theme.bgTop.withValues(alpha: _theme.isLight ? 0.56 : 0.48),
+                  _theme.bgTop.withValues(alpha: _theme.isLight ? 0.26 : 0.22),
+                  Colors.transparent,
+                  Colors.transparent,
+                  _theme.bgBottom
+                      .withValues(alpha: _theme.isLight ? 0.34 : 0.28),
+                  _theme.bgBottom
+                      .withValues(alpha: _theme.isLight ? 0.72 : 0.62),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
     return Scaffold(
       backgroundColor: _theme.bgTop,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Live gameplay canvas: sharp center, feathered top & bottom blur in Menu/GameOver
+          // 1. Always-sharp native 60/120fps gameplay canvas
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onPanStart: _engine.state == GameState.playing && !_pausedOverlay
@@ -562,104 +640,57 @@ class _GameScreenState extends State<GameScreen>
                 ? (_) => _engine.releaseAim(_theme)
                 : null,
             onPanCancel: () => _engine.cancelAim(),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: targetBlur),
-              duration: const Duration(milliseconds: 340),
-              curve: Curves.easeOutCubic,
-              child: liveCanvas,
-              builder: (_, sigma, child) {
-                final strength = (sigma / 5.5).clamp(0.0, 1.0);
-                if (sigma <= 0.1) {
-                  return child!;
-                }
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // 1. Crystal-clear live canvas visible through the center window
-                    child!,
-                    // 2. Feathered top & bottom blur (transparent in center!)
-                    IgnorePointer(
-                      child: ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (bounds) => const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: [0.0, 0.24, 0.39, 0.62, 0.77, 1.0],
-                          colors: [
-                            Colors.white,
-                            Colors.white,
-                            Colors.transparent,
-                            Colors.transparent,
-                            Colors.white,
-                            Colors.white,
-                          ],
-                        ).createShader(bounds),
-                        child: ImageFiltered(
-                          imageFilter: ImageFilter.blur(
-                            sigmaX: sigma,
-                            sigmaY: sigma,
-                            tileMode: TileMode.clamp,
-                          ),
-                          child: CustomPaint(
-                            painter: GamePainter(
-                              engine: _engine,
-                              theme: _theme,
-                              repaint: _frameTick,
-                            ),
-                            size: Size.infinite,
-                          ),
-                        ),
-                      ),
-                    ),
-                    // 3. Soft atmospheric tint ONLY at top & bottom edges (center stays 100% clear)
-                    IgnorePointer(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: const [0.0, 0.26, 0.42, 0.60, 0.78, 1.0],
-                            colors: [
-                              _theme.bgTop.withValues(
-                                alpha: (_theme.isLight ? 0.58 : 0.50) * strength,
-                              ),
-                              _theme.bgTop.withValues(
-                                alpha: (_theme.isLight ? 0.28 : 0.24) * strength,
-                              ),
-                              Colors.transparent,
-                              Colors.transparent,
-                              _theme.bgBottom.withValues(
-                                alpha: (_theme.isLight ? 0.36 : 0.30) * strength,
-                              ),
-                              _theme.bgBottom.withValues(
-                                alpha: (_theme.isLight ? 0.74 : 0.64) * strength,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+            child: liveCanvas,
+          ),
+
+          // 2. Hardware-faded top & bottom frosted veil (unmounts cleanly at 0.0 during gameplay!)
+          AnimatedBuilder(
+            animation: _menuVeilCtrl,
+            child: cachedFrostedVeil,
+            builder: (_, child) {
+              final v = Curves.easeOutCubic.transform(_menuVeilCtrl.value);
+              if (v <= 0.005) return const SizedBox.shrink();
+              return IgnorePointer(
+                child: Opacity(
+                  opacity: v,
+                  child: child,
+                ),
+              );
+            },
           ),
 
           // Exact-coordinate "ORBELIS" title in Menu state (hidden until intro finishes
           // so the intro's gliding title hands off pixel-for-pixel with zero jump!)
-          if (_engine.state == GameState.menu && !_showIntro)
-            Positioned(
-              top: topPad + kOrbelisTitleTopOffset,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                child: Text(
-                  'ORBELIS',
-                  textAlign: TextAlign.center,
-                  style: orbelisTitleStyle(color: _theme.ink),
+          Positioned(
+            top: topPad + kOrbelisTitleTopOffset,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, -0.18),
+                      end: Offset.zero,
+                    ).animate(anim),
+                    child: child,
+                  ),
                 ),
+                child: (_engine.state == GameState.menu && !_showIntro)
+                    ? Text(
+                        'ORBELIS',
+                        key: const ValueKey('menu_title'),
+                        textAlign: TextAlign.center,
+                        style: orbelisTitleStyle(color: _theme.ink),
+                      )
+                    : const SizedBox.shrink(key: ValueKey('no_title')),
               ),
             ),
+          ),
 
           // Editorial HUD & Controls (HUD updates scoped to _hudTick, zero full-tree rebuilds)
           Opacity(
@@ -683,11 +714,33 @@ class _GameScreenState extends State<GameScreen>
                       ),
                     ),
                     Expanded(
-                      child: _engine.state == GameState.menu
-                          ? _buildMenuOverlay()
-                          : (_engine.state == GameState.gameOver
-                              ? _buildGameOverOverlay()
-                              : const IgnorePointer(child: SizedBox.expand())),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: ScaleTransition(
+                            scale: Tween<double>(begin: 0.96, end: 1.0)
+                                .animate(anim),
+                            child: child,
+                          ),
+                        ),
+                        child: _engine.state == GameState.menu
+                            ? KeyedSubtree(
+                                key: const ValueKey('menu_overlay'),
+                                child: _buildMenuOverlay(),
+                              )
+                            : (_engine.state == GameState.gameOver
+                                ? KeyedSubtree(
+                                    key: const ValueKey('gameover_overlay'),
+                                    child: _buildGameOverOverlay(),
+                                  )
+                                : const IgnorePointer(
+                                    key: ValueKey('playing_empty'),
+                                    child: SizedBox.expand(),
+                                  )),
+                      ),
                     ),
                   ],
                 ),

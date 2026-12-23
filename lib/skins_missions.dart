@@ -204,12 +204,66 @@ const List<GameMission> missionPool = [
   ),
 ];
 
+class MasteryBadge {
+  final String id;
+  final String title;
+  final String desc;
+  final int rewardShards;
+
+  const MasteryBadge({
+    required this.id,
+    required this.title,
+    required this.desc,
+    required this.rewardShards,
+  });
+}
+
+const List<MasteryBadge> masteryBadges = [
+  MasteryBadge(
+    id: 'first_climb',
+    title: 'İlk Yükseliş',
+    desc: 'Tek turda 500 puana ulaş',
+    rewardShards: 25,
+  ),
+  MasteryBadge(
+    id: 'combo_master',
+    title: 'Akış Ustası',
+    desc: '8x kombo zinciri yakala',
+    rewardShards: 40,
+  ),
+  MasteryBadge(
+    id: 'sky_walker',
+    title: 'Gökyüzü Gezgini',
+    desc: 'Tek turda 2000 puana ulaş',
+    rewardShards: 60,
+  ),
+  MasteryBadge(
+    id: 'wall_artist',
+    title: 'Hassas Nişancı',
+    desc: '15 kez kıl payı iniş yap',
+    rewardShards: 35,
+  ),
+  MasteryBadge(
+    id: 'shield_breaker',
+    title: 'Kalkan Kıran',
+    desc: '10 lazer kalkanı parçala',
+    rewardShards: 45,
+  ),
+  MasteryBadge(
+    id: 'veteran',
+    title: 'Yörünge Kıdemlisi',
+    desc: 'Toplam 25 tur tamamla',
+    rewardShards: 50,
+  ),
+];
+
 class PersistentProfile {
   Set<int> unlockedThemes = {0};
   Set<int> unlockedSkins = {0};
   Set<int> unlockedTrails = {0};
   Set<int> unlockedNodes = {0};
   Set<int> unlockedImpacts = {0};
+  Set<String> unlockedBadges = {};
 
   int selectedSkinIdx = 0;
   int selectedTrailIdx = 0;
@@ -252,12 +306,22 @@ class PersistentProfile {
     unlockedImpacts = _parseSet(
         await NativeBridge.getString('unlocked_impacts', defaultValue: '0'));
 
+    final badgesStr =
+        await NativeBridge.getString('unlocked_badges', defaultValue: '');
+    unlockedBadges =
+        badgesStr.split(',').where((e) => e.isNotEmpty).toSet();
+
     final topStr = await NativeBridge.getString('top_scores', defaultValue: '');
     topScores = topStr
         .split(',')
         .where((e) => e.isNotEmpty)
         .map((e) => int.tryParse(e) ?? 0)
         .toList();
+  }
+
+  Future<void> saveUnlockBadge(String id) async {
+    unlockedBadges.add(id);
+    await NativeBridge.setString('unlocked_badges', unlockedBadges.join(','));
   }
 
   Set<int> _parseSet(String raw) {

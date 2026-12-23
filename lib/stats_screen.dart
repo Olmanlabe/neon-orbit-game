@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'game_engine.dart';
+import 'skins_missions.dart';
 import 'themes.dart';
 
 class StatsScreen extends StatelessWidget {
@@ -261,6 +262,46 @@ class StatsScreen extends StatelessWidget {
                                 }),
                               ),
                       ),
+                      const SizedBox(height: 26),
+                      Row(
+                        children: [
+                          Text(
+                            'Ustalık Rozetleri',
+                            style: TextStyle(
+                              color: t.ink.withValues(alpha: 0.5),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '${p.unlockedBadges.length} / ${masteryBadges.length}',
+                            style: TextStyle(
+                              color: t.gold,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 1.48,
+                        ),
+                        itemCount: masteryBadges.length,
+                        itemBuilder: (_, idx) {
+                          final b = masteryBadges[idx];
+                          final unlocked = p.unlockedBadges.contains(b.id);
+                          return _badgeTile(t, b, unlocked);
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -268,6 +309,78 @@ class StatsScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _badgeTile(GameTheme t, MasteryBadge b, bool unlocked) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(13, 12, 13, 11),
+      decoration: BoxDecoration(
+        color: t.surface.withValues(alpha: unlocked ? 0.96 : 0.62),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: unlocked
+              ? t.gold.withValues(alpha: 0.55)
+              : t.ink.withValues(alpha: 0.07),
+          width: unlocked ? 1.2 : 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Icon(
+                unlocked
+                    ? Icons.workspace_premium_rounded
+                    : Icons.lock_outline_rounded,
+                size: 17,
+                color: unlocked
+                    ? t.gold
+                    : t.ink.withValues(alpha: 0.32),
+              ),
+              const Spacer(),
+              Text(
+                unlocked ? 'Açıldı' : '+${b.rewardShards} ♦',
+                style: TextStyle(
+                  color: unlocked
+                      ? t.gold
+                      : t.ink.withValues(alpha: 0.42),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                b.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: unlocked ? t.ink : t.ink.withValues(alpha: 0.65),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                b.desc,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: t.ink.withValues(alpha: 0.46),
+                  fontSize: 10.5,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
