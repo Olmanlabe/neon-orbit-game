@@ -49,6 +49,7 @@ class _GameScreenState extends State<GameScreen>
   late final AnimationController _menuVeilCtrl;
   late final AnimationController _pausePopupCtrl;
   late final AnimationController _countdownCtrl;
+  late final AnimationController _bannerCtrl;
   final ValueNotifier<int> _frameTick = ValueNotifier<int>(0);
   final ValueNotifier<int> _blurCanvasTick = ValueNotifier<int>(0);
   final ValueNotifier<int> _hudTick = ValueNotifier<int>(0);
@@ -65,10 +66,14 @@ class _GameScreenState extends State<GameScreen>
   bool _sfxEnabled = true;
   bool _musicEnabled = true;
   bool _hapticsEnabled = true;
+  bool _sensitiveAim = false;
   bool _pausedOverlay = false;
   bool _showPausePopup = false;
   int _countdownValue = 0;
   int _countdownToken = 0;
+  final List<({String tag, String title, int reward})> _bannerQueue = [];
+  ({String tag, String title, int reward})? _activeBanner;
+  bool _bannerRunning = false;
   bool _showIntro = true;
   double _introReveal = 0.0;
   bool _tutorialDone = true;
@@ -107,10 +112,16 @@ class _GameScreenState extends State<GameScreen>
       vsync: this,
       duration: const Duration(milliseconds: 700),
     );
+    _bannerCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 340),
+      reverseDuration: const Duration(milliseconds: 220),
+    );
     _engine = GameEngine();
     _engine.onHudChanged = () {
       _hudTick.value++;
     };
+    _engine.onBannerNotification = _enqueueBanner;
     _engine.onStateChanged = () {
       if (!mounted) return;
       if (_engine.state == GameState.playing) {
@@ -154,6 +165,7 @@ class _GameScreenState extends State<GameScreen>
     final shards = await NativeBridge.getInt('total_shards');
     final themeIdx = await NativeBridge.getInt('theme_idx');
     final darkMode = await NativeBridge.getBool('dark_mode');
+    final sensitiveAim = await NativeBridge.getBool('sensitive_aim');
     final tutDone = await NativeBridge.getBool('tutorial_done');
     final savedStreak = await NativeBridge.getInt('daily_streak');
     final lastDate = await NativeBridge.getString('last_streak_date');
@@ -187,8 +199,10 @@ class _GameScreenState extends State<GameScreen>
       _engine.lastRunIsNewBest = lastNewBest;
       _engine.lastRunMode =
           GameMode.values[lastModeIdx.clamp(0, GameMode.values.length - 1)];
+      _engine.sensitiveAim = sensitiveAim;
       _selectedThemeIdx = themeIdx.clamp(0, gameThemes.length - 1);
       _isDarkMode = darkMode;
+      _sensitiveAim = sensitiveAim;
       _sfxEnabled = NativeBridge.sfxEnabled;
       _musicEnabled = NativeBridge.musicEnabled;
       _hapticsEnabled = NativeBridge.hapticsEnabled;
@@ -392,6 +406,43 @@ class _GameScreenState extends State<GameScreen>
       }
       NativeBridge.hapticLight();
     });
+  }
+
+  void _toggleSensitiveAim() {
+    setState(() {
+      _sensitiveAim = !_sensitiveAim;
+      _engine.sensitiveAim = _sensitiveAim;
+      NativeBridge.setBool('sensitive_aim', _sensitiveAim);
+      NativeBridge.playSound('shard');
+      NativeBridge.hapticLight();
+    });
+  }
+
+  void _enqueueBanner(String tag, String title, int reward) {
+    _bannerQueue.add((tag: tag, title: title, reward: reward));
+    if (!_bannerRunning) {
+      _processBannerQueue();
+    }
+  }
+
+  Future<void> _processBannerQueue() async {
+    _bannerRunning = true;
+    while (_bannerQueue.isNotEmpty && mounted) {
+      final next = _bannerQueue.removeAt(0);
+      setState(() => _activeBanner = next);
+      await _bannerCtrl.forward(from: 0.0);
+      await Future.delayed(const Duration(milliseconds: 2200));
+      if (!mounted) break;
+      await _bannerCtrl.reverse();
+    }
+    if (mounted) {
+      setState(() {
+        _activeBanner = null;
+        _bannerRunning = false;
+      });
+    } else {
+      _bannerRunning = false;
+    }
   }
 
   static const String _devPassword = 'ORB7492';
@@ -1338,6 +1389,7 @@ class _GameScreenState extends State<GameScreen>
     _menuVeilCtrl.dispose();
     _pausePopupCtrl.dispose();
     _countdownCtrl.dispose();
+    _bannerCtrl.dispose();
     _frameTick.dispose();
     _blurCanvasTick.dispose();
     _hudTick.dispose();
@@ -1600,6 +1652,9 @@ class _GameScreenState extends State<GameScreen>
           // Animated 3-2-1 Resume Countdown overlay
           if (_countdownValue > 0 && _engine.state == GameState.playing)
             _buildCountdownOverlay(),
+
+          // Sleek top slide-down Achievement & Mission unlock toast banner
+          if (_activeBanner != null) _buildAchievementToastOverlay(topPad),
 
           // First-launch interactive Tutorial prompt (with "Tekrar Gösterme" option)
           if (_showTutorialPrompt && !_showIntro && _engine.state == GameState.menu)
@@ -3442,6 +3497,126 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  /// Sleek top slide-down toast banner when a Mastery Badge or Mission unlocks
+  Widget _buildAchievementToastOverlay(double topPad) {
+    final b = _activeBanner;
+    if (b == null) return const SizedBox.shrink();
+    final t = _theme;
+    return Positioned(
+      top: topPad + 12,
+      left: 20,
+      right: 20,
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _bannerCtrl,
+          builder: (context, child) {
+            final raw = _bannerCtrl.value.clamp(0.0, 1.0);
+            final isRev = _bannerCtrl.status == AnimationStatus.reverse;
+            final slideT = isRev
+                ? Curves.easeInCubic.transform(raw)
+                : Curves.easeOutBack.transform(raw);
+            final fadeT = Curves.easeOut.transform(raw);
+            return Opacity(
+              opacity: fadeT,
+              child: Transform.translate(
+                offset: Offset(0, -34.0 * (1.0 - slideT)),
+                child: child,
+              ),
+            );
+          },
+          child: Center(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 340),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: t.surface.withValues(alpha: 0.96),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: t.gold.withValues(alpha: 0.45),
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black
+                        .withValues(alpha: t.isLight ? 0.14 : 0.48),
+                    blurRadius: 22,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: t.gold.withValues(alpha: 0.16),
+                    ),
+                    child: Icon(
+                      Icons.emoji_events_rounded,
+                      color: t.gold,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          b.tag,
+                          style: TextStyle(
+                            color: t.gold,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          b.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: t.ink,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: t.gold.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '+${b.reward} ♦',
+                      style: TextStyle(
+                        color: t.gold,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Focused Settings sheet (clean menu settings with separate audio & haptics controls)
   Future<void> _openSettingsSheet() async {
     setState(() => _pausedOverlay = true);
@@ -3533,6 +3708,19 @@ class _GameScreenState extends State<GameScreen>
                       trailing: _cleanSwitch(t, _hapticsEnabled),
                       onTap: () {
                         _toggleHaptics();
+                        setSheetState(() {});
+                      },
+                    ),
+                    Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                    _settingsRow(
+                      t: t,
+                      title: 'Çekiş Hassasiyeti',
+                      subtitle: _sensitiveAim
+                          ? 'Hassas · Kısa çekişle tam güç'
+                          : 'Normal · Standart çekiş',
+                      trailing: _cleanSwitch(t, _sensitiveAim),
+                      onTap: () {
+                        _toggleSensitiveAim();
                         setSheetState(() {});
                       },
                     ),

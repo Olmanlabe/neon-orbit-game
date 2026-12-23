@@ -356,6 +356,38 @@ class GamePainter extends CustomPainter {
           ).createShader(botRect),
       );
     }
+
+    // 17. Sprint final 10 seconds breathing urgency pulse along top & bottom edges
+    if (engine.mode == GameMode.sprint &&
+        engine.state == GameState.playing &&
+        !engine.isTutorial &&
+        engine.sprintTimeLeft <= 10.0 &&
+        engine.sprintTimeLeft > 0.0) {
+      final urgency = ((10.0 - engine.sprintTimeLeft) / 10.0).clamp(0.0, 1.0);
+      final pulse = 0.52 + 0.48 * sin(engine.time * (6.2 + urgency * 4.8));
+      final edgeA = (0.09 + 0.14 * urgency) * pulse;
+      final edgeH = size.height * 0.12;
+      final topRect = Rect.fromLTWH(0, 0, size.width, edgeH);
+      final botRect = Rect.fromLTWH(0, size.height - edgeH, size.width, edgeH);
+      canvas.drawRect(
+        topRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [theme.danger.withValues(alpha: edgeA), Colors.transparent],
+          ).createShader(topRect),
+      );
+      canvas.drawRect(
+        botRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [theme.danger.withValues(alpha: edgeA), Colors.transparent],
+          ).createShader(botRect),
+      );
+    }
   }
 
   void _drawStudioAtmosphere(
@@ -656,19 +688,42 @@ class GamePainter extends CustomPainter {
   }
 
   void _drawRecordLine(Canvas canvas, Size size, double scale, double ry) {
+    final dist = (engine.bestHeight - engine.orbY).abs();
+    final prox = engine.passedRecordLine
+        ? 0.0
+        : (1.0 - (dist / 300.0)).clamp(0.0, 1.0);
+    final pulse = 0.65 + 0.35 * sin(engine.time * 6.5);
+    final lineCol = Color.lerp(theme.accent, theme.gold, prox)!;
+
+    if (prox > 0.05) {
+      canvas.drawLine(
+        Offset(22 * scale, ry),
+        Offset(size.width - 22 * scale, ry),
+        Paint()
+          ..color = theme.gold.withValues(alpha: 0.16 * prox * pulse)
+          ..strokeWidth = (6.0 + 3.0 * prox) * scale
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
     final p = Paint()
-      ..color = theme.accent.withValues(alpha: 0.7)
-      ..strokeWidth = 1.3 * scale;
+      ..color = lineCol.withValues(alpha: 0.70 + 0.25 * prox)
+      ..strokeWidth = (1.3 + 0.8 * prox) * scale
+      ..strokeCap = StrokeCap.round;
     const dash = 8.0;
-    for (double x = 22 * scale; x < size.width - 22 * scale; x += dash * 2 * scale) {
+    for (double x = 22 * scale;
+        x < size.width - 22 * scale;
+        x += dash * 2 * scale) {
       canvas.drawLine(Offset(x, ry), Offset(x + dash * scale, ry), p);
     }
     final tp = TextPainter(
       text: TextSpan(
-        text: 'REKOR ${engine.bestScore}',
+        text: prox > 0.25
+            ? '★ REKOR ${engine.bestScore}'
+            : 'REKOR ${engine.bestScore}',
         style: TextStyle(
-          color: theme.accent,
-          fontSize: 10 * scale,
+          color: lineCol,
+          fontSize: (10.0 + 1.0 * prox) * scale,
           fontWeight: FontWeight.w800,
           letterSpacing: 1.6,
         ),

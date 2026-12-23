@@ -355,7 +355,11 @@ class GameEngine {
   int lastRunBest = 0;
   bool lastRunIsNewBest = false;
   GameMode lastRunMode = GameMode.classic;
+  bool sensitiveAim = false;
+  int _lastSprintTickSec = 11;
   VoidCallback? onHudChanged;
+  void Function(String tag, String title, int rewardShards)?
+      onBannerNotification;
 
   // Slingshot drag-to-aim state (screen coordinates)
   bool isAiming = false;
@@ -364,6 +368,8 @@ class GameEngine {
   double aimCurrX = 0.0;
   double aimCurrY = 0.0;
   int _lastAimTickStep = 0;
+
+  double get effectiveMaxAimDrag => sensitiveAim ? 94.0 : maxAimDrag;
 
   double get aimDragDist {
     final dx = aimStartX - aimCurrX;
@@ -375,7 +381,8 @@ class GameEngine {
     if (!isAiming) return 0.0;
     final d = aimDragDist;
     if (d < minAimDrag) return 0.0;
-    return ((d - minAimDrag) / (maxAimDrag - minAimDrag)).clamp(0.0, 1.0);
+    return ((d - minAimDrag) / (effectiveMaxAimDrag - minAimDrag))
+        .clamp(0.0, 1.0);
   }
 
   bool get hasValidAim => isAiming && aimDragDist >= minAimDrag;
@@ -518,6 +525,7 @@ class GameEngine {
     _lastAimTickStep = 0;
     isNewBest = false;
     sprintTimeLeft = sprintDuration;
+    _lastSprintTickSec = 11;
     passedRecordLine = mode != GameMode.classic || bestHeight <= 50;
     recordBannerTimer = 0.0;
     camZoom = 1.0;
@@ -1155,9 +1163,18 @@ class GameEngine {
 
     if (state == GameState.gameOver) return;
 
-    // 60-second Sprint timer
+    // 60-second Sprint timer (with subtle audio+haptic tick in final 10s)
     if (!isTutorial && mode == GameMode.sprint) {
       sprintTimeLeft = max(0.0, sprintTimeLeft - dt);
+      if (sprintTimeLeft <= 10.0 && sprintTimeLeft > 0) {
+        final sec = sprintTimeLeft.ceil();
+        if (sec < _lastSprintTickSec) {
+          _lastSprintTickSec = sec;
+          NativeBridge.playSound('aim_tick');
+          NativeBridge.hapticLight();
+          onHudChanged?.call();
+        }
+      }
       if (sprintTimeLeft <= 0) {
         _finalizeGameOver(theme, 'SÜRE DOLDU!');
         return;
@@ -2030,6 +2047,12 @@ class GameEngine {
       runShards += badge.rewardShards;
       NativeBridge.setInt('total_shards', totalShards);
       NativeBridge.playSound('mission');
+      NativeBridge.hapticMedium();
+      onBannerNotification?.call(
+        'BAŞARIM AÇILDI',
+        badge.title,
+        badge.rewardShards,
+      );
       floatingTexts.add(FloatingText(
         text: '${badge.title.toUpperCase()}! +${badge.rewardShards} ♦',
         x: logicalWidth / 2,
@@ -2065,6 +2088,12 @@ class GameEngine {
       profile.missionIndex += 1;
       profile.missionProgress = 0;
       NativeBridge.playSound('mission');
+      NativeBridge.hapticMedium();
+      onBannerNotification?.call(
+        'GÖREV TAMAMLANDI',
+        m.title,
+        m.rewardShards,
+      );
       floatingTexts.add(FloatingText(
         text: 'GÖREV TAMAM! +${m.rewardShards} ♦',
         x: logicalWidth / 2,
