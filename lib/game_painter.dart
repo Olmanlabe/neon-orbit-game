@@ -388,6 +388,29 @@ class GamePainter extends CustomPainter {
           ).createShader(botRect),
       );
     }
+
+    // 18. High-speed vertical edge speed lines during strong launches & Super Boost
+    if (!engine.isOrbiting && engine.state == GameState.playing) {
+      final spd = sqrt(engine.orbVx * engine.orbVx + engine.orbVy * engine.orbVy);
+      if (spd > 680.0) {
+        final t = ((spd - 680.0) / 360.0).clamp(0.0, 1.0);
+        final lineCol = engine.isFever ? theme.gold : theme.ink;
+        final streakPaint = Paint()
+          ..color = lineCol.withValues(alpha: (0.09 + 0.16 * t))
+          ..strokeWidth = (1.1 + 0.6 * t) * scale
+          ..strokeCap = StrokeCap.round;
+        final scroll = engine.time * (920.0 + 540.0 * t);
+        for (int i = 0; i < 10; i++) {
+          final isLeft = i.isEven;
+          final lane = (i ~/ 2);
+          final xOff = (8.0 + lane * 8.5) * scale;
+          final x = isLeft ? xOff : size.width - xOff;
+          final len = (36.0 + (i % 3) * 26.0) * scale * (0.7 + 0.5 * t);
+          final y = ((scroll + i * 173.0) % (size.height + len)) - len;
+          canvas.drawLine(Offset(x, y), Offset(x, y + len), streakPaint);
+        }
+      }
+    }
   }
 
   void _drawStudioAtmosphere(
@@ -787,6 +810,26 @@ class GamePainter extends CustomPainter {
           ..color = theme.primary.withValues(alpha: node.landAnim * 0.55)
           ..style = PaintingStyle.stroke
           ..strokeWidth = (2.2 * node.landAnim + 0.5) * scale,
+      );
+    }
+
+    if (node.isBinary) {
+      final bary = Offset(
+        sx - (node.x + node.recoilX - node.binaryCenterX) * scale,
+        sy + (node.y + node.recoilY - node.binaryCenterY) * scale,
+      );
+      canvas.drawCircle(
+        bary,
+        node.binaryOrbitR * scale,
+        Paint()
+          ..color = theme.gold.withValues(alpha: 0.10)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0 * scale,
+      );
+      canvas.drawCircle(
+        bary,
+        2.8 * scale,
+        Paint()..color = theme.gold.withValues(alpha: 0.36),
       );
     }
 

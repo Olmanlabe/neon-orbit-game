@@ -44,6 +44,11 @@ class OrbitNode {
   double recoilVy = 0.0;
   double scaleSpring = 1.0;
   double scaleVel = 0.0;
+  double binaryCenterX;
+  double binaryCenterY;
+  double binaryOrbitR;
+  double binaryAngle;
+  double binarySpeed;
 
   OrbitNode({
     required this.index,
@@ -68,7 +73,14 @@ class OrbitNode {
     this.landAnim = 0,
     this.timedMax = 3.2,
     this.timedLeft = 3.2,
+    this.binaryCenterX = 0.0,
+    this.binaryCenterY = 0.0,
+    this.binaryOrbitR = 0.0,
+    this.binaryAngle = 0.0,
+    this.binarySpeed = 0.0,
   }) : shieldStarts = shieldStarts ?? [];
+
+  bool get isBinary => binaryOrbitR > 0.0;
 
   void applyImpulse(double ix, double iy, double scaleImpulse) {
     recoilVx += ix;
@@ -77,7 +89,11 @@ class OrbitNode {
   }
 
   void update(double dt, double time, double slowFactor) {
-    if (moveAmp > 0) {
+    if (binaryOrbitR > 0) {
+      binaryAngle = (binaryAngle + binarySpeed * slowFactor * dt) % (2 * pi);
+      x = binaryCenterX + cos(binaryAngle) * binaryOrbitR;
+      y = binaryCenterY + sin(binaryAngle) * binaryOrbitR;
+    } else if (moveAmp > 0) {
       x = baseX + sin(time * moveSpeed + movePhase) * moveAmp;
     }
     if (shieldStarts.isNotEmpty && !smashed) {
@@ -632,12 +648,30 @@ class GameEngine {
     }
   }
 
-  void resetWorld({bool toMenu = false}) {
-    if (mode == GameMode.daily) {
+  int currentRunSeed = 1000;
+  int? challengeSeed;
+  int? challengeTargetScore;
+  bool challengeBeaten = false;
+  final Set<int> _slingshotDeflectedNodes = {};
+
+  bool get isChallenge => challengeSeed != null && challengeTargetScore != null;
+
+  void resetWorld({bool toMenu = false, int? customSeed}) {
+    if (customSeed != null) {
+      currentRunSeed = customSeed;
+      _rng = Random(customSeed);
+    } else if (mode == GameMode.daily) {
       final seed = int.tryParse(todayDateKey) ?? 20261222;
+      currentRunSeed = seed;
       _rng = Random(seed);
     } else {
-      _rng = Random();
+      currentRunSeed = 1000 + Random().nextInt(9000);
+      _rng = Random(currentRunSeed);
+    }
+    if (toMenu) {
+      challengeSeed = null;
+      challengeTargetScore = null;
+      challengeBeaten = false;
     }
 
     state = toMenu ? GameState.menu : GameState.playing;
@@ -660,6 +694,7 @@ class GameEngine {
     tideDangerIntensity = 0.0;
     activeGravityNode = null;
     activeGravityStrength = 0.0;
+    _slingshotDeflectedNodes.clear();
     isTutorial = false;
     tutorialStep = 0;
     tutorialCompleted = false;
@@ -727,7 +762,34 @@ class GameEngine {
   }
 
   void startGame() {
+    challengeSeed = null;
+    challengeTargetScore = null;
+    challengeBeaten = false;
     resetWorld(toMenu: false);
+    if (!devMode) {
+      profile.totalGames += 1;
+    }
+    NativeBridge.playSound('launch');
+    NativeBridge.hapticLight();
+    onStateChanged?.call();
+    Future.delayed(const Duration(milliseconds: 70), () {
+      if (!devMode) {
+        profile.saveStats();
+      }
+      if (state == GameState.playing) {
+        NativeBridge.startMusic();
+        _syncMusicIntensity();
+      }
+    });
+  }
+
+  /// Launches a deterministic Friend Challenge on the exact same map seed with a target score.
+  void startChallenge(int seed, int targetScore) {
+    mode = GameMode.classic;
+    challengeSeed = seed;
+    challengeTargetScore = targetScore;
+    challengeBeaten = false;
+    resetWorld(toMenu: false, customSeed: seed);
     if (!devMode) {
       profile.totalGames += 1;
     }
@@ -1006,6 +1068,38 @@ class GameEngine {
         shieldRot = (1.1 + _rng.nextDouble() * (1.4 + difficulty * 1.3)) *
             (_rng.nextBool() ? 1.0 : -1.0);
       }
+    }
+
+    // High-altitude Binary Orbit (İkiz Yörünge): twin companion nodes orbiting a shared center
+    if (type == NodeType.normal &&
+        idx >= 20 &&
+        !prev.isBinary &&
+        _rng.nextDouble() < 0.11) {
+      final bx = newX.clamp(112.0, logicalWidth - 112.0);
+      const bR = 46.0;
+      const bCap = 34.0;
+      final bAng = _rng.nextDouble() * 2 * pi;
+      final bSpd = (1.08 + difficulty * 0.42) * (_rng.nextBool() ? 1.0 : -1.0);
+      for (int k = 0; k < 2; k++) {
+        final ang = (bAng + k * pi) % (2 * pi);
+        nodes.add(OrbitNode(
+          index: idx + k,
+          type: NodeType.normal,
+          baseX: bx,
+          x: bx + cos(ang) * bR,
+          y: newY + sin(ang) * bR,
+          captureRadius: bCap,
+          perfectRadius: bCap * 0.42,
+          orbitRadius: bCap * 0.80,
+          orbitSpeed: orbSpd * 1.08,
+          binaryCenterX: bx,
+          binaryCenterY: newY,
+          binaryOrbitR: bR,
+          binaryAngle: ang,
+          binarySpeed: bSpd,
+        ));
+      }
+      return;
     }
 
     final node = OrbitNode(
@@ -1492,6 +1586,11 @@ class GameEngine {
       orbVy = gRes.vy;
       activeGravityNode = gRes.pulledBy;
       activeGravityStrength = gRes.pullStrength;
+      if (gRes.pulledBy != null &&
+          gRes.pulledBy != lastLeftNode &&
+          sqrt(orbVx * orbVx + orbVy * orbVy) > 460.0) {
+        _slingshotDeflectedNodes.add(gRes.pulledBy!.index);
+      }
 
       // Magnet shard attraction
       if (magnetTimeLeft > 0) {
@@ -2153,6 +2252,59 @@ class GameEngine {
         fontSize: 19,
         maxLife: 1.15,
       ));
+    }
+
+    // Gravitational Slingshot mastery bonus: curved through another node's gravity field & landed!
+    final didGravitySlingshot = !wasVisited &&
+        !isTutorial &&
+        _slingshotDeflectedNodes.any((id) => id != node.index);
+    _slingshotDeflectedNodes.clear();
+    if (didGravitySlingshot) {
+      final slingPts = 80 * mult;
+      score += slingPts;
+      combo += 1;
+      if (combo > maxCombo) maxCombo = combo;
+      if (!devMode && combo > profile.allTimeMaxCombo) {
+        profile.allTimeMaxCombo = combo;
+      }
+      if (!devMode && mode != GameMode.zen) {
+        totalShards += 3;
+        runShards += 3;
+      }
+      hitStopLeft = max(hitStopLeft, 0.055);
+      camZoom = 1.04;
+      _spawnBurst(node.x, node.y, theme.gold, 24, speed: 260);
+      _spawnBurst(node.x, node.y, theme.secondary, 16, speed: 210);
+      NativeBridge.playSound('unlock');
+      NativeBridge.hapticMedium();
+      floatingTexts.add(FloatingText(
+        text: 'YERÇEKİMİ SAPANI! +3 ♦',
+        x: logicalWidth / 2,
+        y: node.y + 94,
+        color: theme.gold,
+        fontSize: 19,
+        maxLife: 1.25,
+      ));
+    }
+
+    // Friend Challenge target beat celebration!
+    if (isChallenge &&
+        !challengeBeaten &&
+        score > (challengeTargetScore ?? 0)) {
+      challengeBeaten = true;
+      if (!devMode) {
+        totalShards += 15;
+        runShards += 15;
+        NativeBridge.setInt('total_shards', totalShards);
+      }
+      NativeBridge.playSound('mission');
+      NativeBridge.hapticHeavy();
+      _spawnBurst(node.x, node.y, theme.gold, 34, speed: 290);
+      onBannerNotification?.call(
+        'MEYDAN OKUMA KAZANILDI',
+        'Hedef $challengeTargetScore geçildi!',
+        15,
+      );
     }
 
     // Rare Super Launch Boost Node: rockets orb 2 nodes upward with temporary shield!

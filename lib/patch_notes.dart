@@ -1,0 +1,102 @@
+class PatchNote {
+  final String version;
+  final String title;
+  final List<String> changes;
+
+  const PatchNote({
+    required this.version,
+    required this.title,
+    required this.changes,
+  });
+}
+
+const String kOrbelisVersion = 'v3.1.0';
+
+const List<PatchNote> orbelisPatchNotes = [
+  PatchNote(
+    version: 'v3.1.0',
+    title: 'İkiz Yörüngeler, Meydan Okuma & Yama Notları',
+    changes: [
+      'Arkadaşa Meydan Okuma: Aynı harita ve hedef skorla link veya kod (ORB-XXXX) paylaşarak yarışma eklendi.',
+      'YERÇEKİMİ SAPANI! bonusu: Bir düğümün çekim alanından hızla bükülüp başka düğüme inince +3 ♦ ve ekstra kombo.',
+      'Yeni nadir İkiz Yörünge (Binary) düğümleri: 20+ düğümden sonra birbirinin etrafında dönen ikiz uydular.',
+      'Yüksek hızlı atışlarda ve Süper Fırlatma sırasında zarif kenar hız çizgileri eklendi.',
+      'Ayarlar menüsüne tüm sürüm geçmişini görebileceğin Yama Notları eklendi.',
+    ],
+  ),
+  PatchNote(
+    version: 'v3.0.0',
+    title: 'Evrensel Yerçekimi Alanları',
+    changes: [
+      'Tüm düğümlerin dışına taşan hıza duyarlı yerçekimi alanı eklendi (hızlı topu büker, yavaş topu yörüngeye çeker).',
+      'Nişan önizleme noktaları artık yerçekimi bükülmesini canlı gösteriyor.',
+      'Çekim alanına girildiğinde parlayan halka ve çekim bağı efekti eklendi.',
+    ],
+  ),
+  PatchNote(
+    version: 'v2.9.0',
+    title: 'iPhone Web App & Arayüz Cilası',
+    changes: [
+      'iPhone Safari PWA uyumlu tam Web App sürümü (yerel kayıt, Web Audio ses, iOS paylaşım) yayınlandı.',
+      'Tüm buton ve kart renkleri koyu-aydınlık her temada yüksek kontrastlı sade palete çekildi.',
+      'Günlük mod skor taşması düzeltildi ve buton basma mikro-animasyonları cilalandı.',
+    ],
+  ),
+  PatchNote(
+    version: 'v2.8.0',
+    title: 'Yeni Koyu Logo, Günün Kuralı & Süper Fırlatma',
+    changes: [
+      'Oyun içi gerçek görsel dilden tasarlanan yeni koyu tema Orbelis logosu eklendi.',
+      'Günlük Yörünge moduna her gün değişen 4 özel kural (Elmas Yağmuru, Hızlı Yörüngeler, Lazer Fırtınası, Süper Sıçrayış) eklendi.',
+      'Nadir Süper Fırlatma (Boost) düğümü, Duraklatma ekranında Yeniden Başlat kısayolu ve Rekora Kalan Düğüm rozeti eklendi.',
+    ],
+  ),
+  PatchNote(
+    version: 'v2.7.0',
+    title: 'Başarım Bildirimleri & Çekiş Hassasiyeti',
+    changes: [
+      'Oyun içi başarım ve görev açıldığında üstten kayan altın bildirim bandı eklendi.',
+      'Ayarlar menüsüne Normal / Hassas sapan çekiş hassasiyeti eklendi.',
+      'Sprint son 10 saniye ses+nabız gerilimi ve rekor çizgisi altın parıltısı eklendi.',
+    ],
+  ),
+  PatchNote(
+    version: 'v2.6.0',
+    title: 'Son El Fotoğraf Çerçevesi & Akıllı Duraklatma',
+    changes: [
+      'Ana ekrana son eli tek tıkla paylaşabileceğin Polaroid fotoğraf çerçevesi eklendi.',
+      'Arka plana geçince otomatik duraklatma, Android geri tuşu desteği ve Revive sonrası 3-2-1 geri sayım eklendi.',
+      'Müzik, Ses Efektleri ve Titreşim ayarları birbirinden ayrıldı.',
+    ],
+  ),
+  PatchNote(
+    version: 'v2.5.0',
+    title: 'Yeni Duraklatma Popup\'ı & Paylaşım Butonu',
+    changes: [
+      'Oyun içi özel duraklatma butonu, merkezde animasyonlu popup ve 3-2-1 geri sayımlı devam etme eklendi.',
+      'Oyun sonu ekranındaki Skoru Paylaş butonu büyük ve belirgin hale getirildi.',
+    ],
+  ),
+  PatchNote(
+    version: 'v2.3.0',
+    title: 'Günlük Seri, Hazine Düğümü & Stüdyo Sesler',
+    changes: [
+      '7 günlük artan ödüllü Günlük Seri sistemi ve 6 elmaslı altın yol çıkaran Hazine Düğümü eklendi.',
+      'Kristal marimba & arp tabanlı yumuşak ses motoru eklendi.',
+    ],
+  ),
+  PatchNote(
+    version: 'v2.2.0',
+    title: 'Etkileşimli Eğitim, Risk=Ödül & Skor Kartı',
+    changes: [
+      '4 adımlı etkileşimli kontrol eğitimi, Çift Atlayış / Sekme Ustası bonusları ve PNG Skor Kartı paylaşımı eklendi.',
+    ],
+  ),
+  PatchNote(
+    version: 'v2.0.0',
+    title: 'Orbelis Kimliği, Mağaza & 120 FPS Optimizasyon',
+    changes: [
+      'Tam ekran Mağaza ve İstatistik sayfaları, 60/120 FPS sıfır-blur grafik motoru, akıcı açılış introsı ve 4 oyun modu eklendi.',
+    ],
+  ),
+];

@@ -6,6 +6,7 @@ import 'game_engine.dart';
 import 'game_painter.dart';
 import 'intro_overlay.dart';
 import 'native_bridge.dart';
+import 'patch_notes.dart';
 import 'score_card_share.dart';
 import 'shop_screen.dart';
 import 'stats_screen.dart';
@@ -83,6 +84,8 @@ class _GameScreenState extends State<GameScreen>
   int _pendingStreakDay = 0;
   int _pendingStreakReward = 0;
   bool _showDailyReward = false;
+  int? _pendingChallengeSeed;
+  int? _pendingChallengeTarget;
 
   static String _isoDate(DateTime dt) =>
       '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
@@ -98,6 +101,15 @@ class _GameScreenState extends State<GameScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    try {
+      final qp = Uri.base.queryParameters;
+      final s = int.tryParse(qp['seed'] ?? '');
+      final tgt = int.tryParse(qp['target'] ?? '');
+      if (s != null && s > 0 && tgt != null && tgt > 0) {
+        _pendingChallengeSeed = s;
+        _pendingChallengeTarget = tgt;
+      }
+    } catch (_) {}
     _menuVeilCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 240),
@@ -1686,8 +1698,16 @@ class _GameScreenState extends State<GameScreen>
           if (_showDailyReward &&
               !_showTutorialPrompt &&
               !_showIntro &&
+              _pendingChallengeSeed == null &&
               _engine.state == GameState.menu)
             _buildDailyRewardOverlay(),
+
+          // Incoming Friend Challenge invite card (from shared Web link)
+          if (_pendingChallengeSeed != null &&
+              _pendingChallengeTarget != null &&
+              !_showIntro &&
+              _engine.state == GameState.menu)
+            _buildChallengeInviteOverlay(),
 
           // Cinematic Launch Intro
           if (_showIntro)
@@ -2485,7 +2505,41 @@ class _GameScreenState extends State<GameScreen>
                       ),
                     ),
                   ),
-                  if (_engine.nodesToRecord >= 1 &&
+                  if (_engine.isChallenge) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (_engine.challengeBeaten
+                                ? _theme.gold
+                                : _theme.primary)
+                            .withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: (_engine.challengeBeaten
+                                  ? _theme.gold
+                                  : _theme.primary)
+                              .withValues(alpha: 0.36),
+                        ),
+                      ),
+                      child: Text(
+                        _engine.challengeBeaten
+                            ? '🏆 Hedef Geçildi!'
+                            : '🎯 Hedef ${_engine.challengeTargetScore}',
+                        style: TextStyle(
+                          color: _engine.challengeBeaten
+                              ? _theme.gold
+                              : _theme.primary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                  ] else if (_engine.nodesToRecord >= 1 &&
                       _engine.nodesToRecord <= 5) ...[
                     const SizedBox(height: 6),
                     Container(
@@ -3051,52 +3105,97 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
             const SizedBox(height: 10),
-            // Prominent full-sized Share button with calm unified editorial styling
-            _ScaleTap(
-              onTap: _shareScoreCard,
-              child: Container(
-                width: double.infinity,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: _theme.ink.withValues(alpha: 0.075),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: _theme.ink.withValues(alpha: 0.14),
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_sharingCard)
-                      SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(_theme.primary),
+            // Prominent Share & Friend Challenge row with calm unified editorial styling
+            Row(
+              children: [
+                Expanded(
+                  child: _ScaleTap(
+                    onTap: _shareScoreCard,
+                    child: Container(
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: _theme.ink.withValues(alpha: 0.075),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: _theme.ink.withValues(alpha: 0.14),
                         ),
-                      )
-                    else
-                      Icon(
-                        Icons.share_rounded,
-                        color: _theme.primary,
-                        size: 18,
                       ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _sharingCard ? 'HAZIRLANIYOR...' : 'SKORU PAYLAŞ',
-                      style: TextStyle(
-                        color: _theme.ink,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.4,
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_sharingCard)
+                            SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  _theme.primary,
+                                ),
+                              ),
+                            )
+                          else
+                            Icon(
+                              Icons.share_rounded,
+                              color: _theme.primary,
+                              size: 17,
+                            ),
+                          const SizedBox(width: 7),
+                          Text(
+                            _sharingCard ? '...' : 'PAYLAŞ',
+                            style: TextStyle(
+                              color: _theme.ink,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+                if (_engine.score > 0 && _engine.mode != GameMode.zen) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ScaleTap(
+                      onTap: _shareChallengeDialog,
+                      child: Container(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: _theme.ink.withValues(alpha: 0.075),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: _theme.ink.withValues(alpha: 0.14),
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.bolt_rounded,
+                              color: _theme.gold,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'MEYDAN OKU',
+                              style: TextStyle(
+                                color: _theme.ink,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: 10),
             _ScaleTap(
@@ -3708,6 +3807,553 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  Widget _buildChallengeInviteOverlay() {
+    final t = _theme;
+    final seed = _pendingChallengeSeed ?? 1000;
+    final target = _pendingChallengeTarget ?? 100;
+    return Positioned.fill(
+      child: Container(
+        color: Colors.black.withValues(alpha: t.isLight ? 0.34 : 0.58),
+        alignment: Alignment.center,
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 28),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+          decoration: BoxDecoration(
+            color: t.surface.withValues(alpha: 0.97),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: t.gold.withValues(alpha: 0.38)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: t.isLight ? 0.16 : 0.52),
+                blurRadius: 34,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: t.gold.withValues(alpha: 0.16),
+                ),
+                child: Icon(Icons.bolt_rounded, color: t.gold, size: 26),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'MEYDAN OKUMA',
+                style: TextStyle(
+                  color: t.gold,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 2.0,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Hedef: $target Puan',
+                style: TextStyle(
+                  color: t.ink,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Harita #$seed · Arkadaşının oynadığı birebir aynı parkurda yarış!',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: t.ink.withValues(alpha: 0.62),
+                  fontSize: 13,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 20),
+              _ScaleTap(
+                onTap: () {
+                  setState(() {
+                    _pendingChallengeSeed = null;
+                    _pendingChallengeTarget = null;
+                  });
+                  _engine.startChallenge(seed, target);
+                },
+                child: Container(
+                  width: double.infinity,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: t.ink,
+                    borderRadius: BorderRadius.circular(25),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'MEYDAN OKUMAYI BAŞLAT',
+                    style: TextStyle(
+                      color: t.bgTop,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _ScaleTap(
+                onTap: () {
+                  NativeBridge.hapticLight();
+                  setState(() {
+                    _pendingChallengeSeed = null;
+                    _pendingChallengeTarget = null;
+                  });
+                },
+                child: Container(
+                  width: double.infinity,
+                  height: 44,
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Şimdi Değil',
+                    style: TextStyle(
+                      color: t.ink.withValues(alpha: 0.60),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _shareChallengeDialog() async {
+    final t = _theme;
+    final seed = _engine.currentRunSeed;
+    final target = _engine.score;
+    final code = 'ORB-$seed-$target';
+    final url =
+        'https://olmanlabe.github.io/neon-orbit-game/?seed=$seed&target=$target';
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    bool copiedLink = false;
+    bool copiedCode = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          backgroundColor: t.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.bolt_rounded, color: t.gold, size: 22),
+              const SizedBox(width: 8),
+              Text(
+                'Arkadaşına Meydan Oku',
+                style: TextStyle(
+                  color: t.ink,
+                  fontSize: 17.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Bu linki veya kodu arkadaşına gönder — birebir aynı haritada $target puanını geçmeye çalışsın!',
+                style: TextStyle(
+                  color: t.ink.withValues(alpha: 0.68),
+                  fontSize: 13,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: t.ink.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: t.ink.withValues(alpha: 0.12)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'MEYDAN OKUMA KODU',
+                      style: TextStyle(
+                        color: t.ink.withValues(alpha: 0.48),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      code,
+                      style: TextStyle(
+                        color: t.ink,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.6,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              _ScaleTap(
+                onTap: () async {
+                  await Clipboard.setData(ClipboardData(
+                    text:
+                        'Orbelis\'te $target puan yaptım! Aynı haritada beni geçebilir misin?\n$url\n(Uygulama kodu: $code)',
+                  ));
+                  NativeBridge.playSound('shard');
+                  NativeBridge.hapticLight();
+                  setDlg(() => copiedLink = true);
+                },
+                child: Container(
+                  width: double.infinity,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: t.ink,
+                    borderRadius: BorderRadius.circular(23),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    copiedLink ? '✓ LİNK KOPYALANDI' : 'DAVET LİNKİNİ KOPYALA',
+                    style: TextStyle(
+                      color: t.bgTop,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _ScaleTap(
+                onTap: () async {
+                  await Clipboard.setData(ClipboardData(text: code));
+                  NativeBridge.playSound('shard');
+                  NativeBridge.hapticLight();
+                  setDlg(() => copiedCode = true);
+                },
+                child: Container(
+                  width: double.infinity,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: t.ink.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: t.ink.withValues(alpha: 0.12)),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    copiedCode ? '✓ KOD KOPYALANDI' : 'SADECE KODU KOPYALA',
+                    style: TextStyle(
+                      color: t.ink,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.9,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'Kapat',
+                style: TextStyle(color: t.ink.withValues(alpha: 0.65)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openEnterChallengeDialog(BuildContext sheetCtx) async {
+    final t = _theme;
+    final ctrl = TextEditingController();
+    String? err;
+    final res = await showDialog<(int, int)?>(
+      context: sheetCtx,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          backgroundColor: t.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          title: Text(
+            'Meydan Okuma Kodu',
+            style: TextStyle(
+              color: t.ink,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Arkadaşının paylaştığı kodu (örn. ORB-4829-1250) veya linki yapıştır:',
+                style: TextStyle(
+                  color: t.ink.withValues(alpha: 0.62),
+                  fontSize: 12.5,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                style: TextStyle(color: t.ink, fontWeight: FontWeight.w600),
+                decoration: InputDecoration(
+                  hintText: 'ORB-4829-1250',
+                  hintStyle: TextStyle(color: t.ink.withValues(alpha: 0.35)),
+                  filled: true,
+                  fillColor: t.ink.withValues(alpha: 0.05),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(color: t.ink.withValues(alpha: 0.14)),
+                  ),
+                  errorText: err,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(null),
+              child: Text(
+                'İptal',
+                style: TextStyle(color: t.ink.withValues(alpha: 0.6)),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                final raw = ctrl.text.trim();
+                int? seed;
+                int? target;
+                final mCode = RegExp(
+                  r'ORB[-_\s]?(\d+)[-_\s](\d+)',
+                  caseSensitive: false,
+                ).firstMatch(raw);
+                if (mCode != null) {
+                  seed = int.tryParse(mCode.group(1)!);
+                  target = int.tryParse(mCode.group(2)!);
+                } else {
+                  final uri = Uri.tryParse(raw);
+                  if (uri != null) {
+                    seed = int.tryParse(uri.queryParameters['seed'] ?? '');
+                    target = int.tryParse(uri.queryParameters['target'] ?? '');
+                  }
+                }
+                if (seed != null && seed > 0 && target != null && target > 0) {
+                  Navigator.of(ctx).pop((seed, target));
+                } else {
+                  setDlg(() => err = 'Geçersiz kod (ör: ORB-4829-1250)');
+                }
+              },
+              child: Text(
+                'Başlat',
+                style: TextStyle(
+                  color: t.primary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (res != null && mounted) {
+      Navigator.of(sheetCtx).pop();
+      _engine.startChallenge(res.$1, res.$2);
+    }
+  }
+
+  Future<void> _openPatchNotesSheet(BuildContext parentCtx) async {
+    final t = _theme;
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    await showModalBottomSheet<void>(
+      context: parentCtx,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+        ),
+        decoration: BoxDecoration(
+          color: t.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(22, 16, 18, 22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Yama Notları',
+                  style: TextStyle(
+                    color: t.ink,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: t.ink.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    kOrbelisVersion,
+                    style: TextStyle(
+                      color: t.ink.withValues(alpha: 0.78),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(ctx).pop(),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Icon(
+                      Icons.close_rounded,
+                      color: t.ink.withValues(alpha: 0.65),
+                      size: 22,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView.separated(
+                physics: const BouncingScrollPhysics(),
+                itemCount: orbelisPatchNotes.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (_, idx) {
+                  final note = orbelisPatchNotes[idx];
+                  final isLatest = idx == 0;
+                  return Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: t.ink.withValues(
+                        alpha: isLatest ? 0.065 : 0.032,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isLatest
+                            ? t.primary.withValues(alpha: 0.42)
+                            : t.ink.withValues(alpha: 0.07),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isLatest
+                                    ? t.primary.withValues(alpha: 0.16)
+                                    : t.ink.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                              child: Text(
+                                note.version,
+                                style: TextStyle(
+                                  color: isLatest
+                                      ? t.primary
+                                      : t.ink.withValues(alpha: 0.75),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                note.title,
+                                style: TextStyle(
+                                  color: t.ink,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ...note.changes.map(
+                          (line) => Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '·  ',
+                                  style: TextStyle(
+                                    color: t.ink.withValues(alpha: 0.48),
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    line,
+                                    style: TextStyle(
+                                      color: t.ink.withValues(alpha: 0.74),
+                                      fontSize: 12.2,
+                                      height: 1.32,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Focused Settings sheet (clean menu settings with separate audio & haptics controls)
   Future<void> _openSettingsSheet() async {
     setState(() => _pausedOverlay = true);
@@ -3814,6 +4460,43 @@ class _GameScreenState extends State<GameScreen>
                         _toggleSensitiveAim();
                         setSheetState(() {});
                       },
+                    ),
+                    Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                    _settingsRow(
+                      t: t,
+                      title: 'Meydan Okuma Kodu',
+                      subtitle: 'Arkadaşının harita koduyla yarış',
+                      trailing: Icon(
+                        Icons.bolt_rounded,
+                        color: t.gold,
+                        size: 20,
+                      ),
+                      onTap: () => _openEnterChallengeDialog(ctx),
+                    ),
+                    Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                    _settingsRow(
+                      t: t,
+                      title: 'Yama Notları',
+                      subtitle: 'Tüm sürümler ve yenilikler',
+                      trailing: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.ink.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          kOrbelisVersion,
+                          style: TextStyle(
+                            color: t.ink.withValues(alpha: 0.78),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      onTap: () => _openPatchNotesSheet(ctx),
                     ),
                     Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
                     _settingsRow(
