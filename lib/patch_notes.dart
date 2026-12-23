@@ -10,9 +10,21 @@ class PatchNote {
   });
 }
 
-const String kOrbelisVersion = 'v3.2.0';
+const String kOrbelisVersion = 'v3.3.0';
 
 const List<PatchNote> orbelisPatchNotes = [
+  PatchNote(
+    version: 'v3.3.0',
+    title: 'Ters Kare Yerçekimi, Gama Radyasyonu & Işık Momentumu',
+    changes: [
+      'Gerçek Ters Kare Yasası yerçekimi: Mor düğümler geniş alanda hıza ve yakınlığa göre güçlü sapan bükülmesi veya yörüngeye çekim uygular.',
+      'Sarı (Hazine/Geçit) düğümler daha dar ama daha güçlü yerçekimi alanına kavuştu.',
+      'Noktalı dış çekim çizgisinin altına yavaş giren küre artık beklemeden doğrudan yörüngeye yerleşir.',
+      'İkiz Yörünge (kütle kilitli) sistemlerin bazılarının ortak kütle merkezi artık yatayda hareket edebilir.',
+      'Alttaki alan "Gama Radyasyonu" adını aldı; yükselme hızı yavaşlatıldı ve uçuş/düşüş sırasında dibine yapışması engellendi.',
+      'Solucan deliğinden (Portal) çıkışta momentum korunup hız 2 katına çıkar (2x HIZ!) ve ışınlanma anındaki Gama ölüm hatası giderildi.',
+    ],
+  ),
   PatchNote(
     version: 'v3.2.0',
     title: 'Prestij Seti, Usta Modu, Tur Unvanı & Gelişim Grafiği',

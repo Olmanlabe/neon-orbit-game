@@ -90,6 +90,9 @@ class OrbitNode {
 
   void update(double dt, double time, double slowFactor) {
     if (binaryOrbitR > 0) {
+      if (moveAmp > 0) {
+        binaryCenterX = baseX + sin(time * moveSpeed + movePhase) * moveAmp;
+      }
       binaryAngle = (binaryAngle + binarySpeed * slowFactor * dt) % (2 * pi);
       x = binaryCenterX + cos(binaryAngle) * binaryOrbitR;
       y = binaryCenterY + sin(binaryAngle) * binaryOrbitR;
@@ -467,14 +470,18 @@ class GameEngine {
   OrbitNode? activeGravityNode;
   double activeGravityStrength = 0.0;
 
-  double gravityFieldRadiusFor(OrbitNode node) =>
-      node.type == NodeType.gravity
-          ? node.captureRadius * 2.75
-          : node.captureRadius * 1.62;
+  double gravityFieldRadiusFor(OrbitNode node) {
+    if (node.type == NodeType.gravity) return node.captureRadius * 2.85;
+    if (node.type == NodeType.treasure || node.type == NodeType.boss) {
+      return node.captureRadius * 1.36;
+    }
+    return node.captureRadius * 1.62;
+  }
 
-  /// Speed-sensitive gravitational field around every node:
-  /// - Fast orb (>460): bends trajectory smoothly around/toward the node (slingshot curve)
-  /// - Slow/moderate orb (<=460): stronger inward pull + gentle escape damping to guide into orbit
+  /// Inverse-square gravitational field around every node (F ∝ GM / (d² + ε²)):
+  /// - Purple (gravity) nodes: wide field, strong inverse-square slingshot deflection & speed/proximity capture
+  /// - Yellow (treasure/boss) nodes: narrower field, stronger gravitational mass pull
+  /// - Fast orb (>460): slingshot curve; slow/moderate orb (<=460): pulls cleanly into orbit
   ({double vx, double vy, OrbitNode? pulledBy, double pullStrength})
       applyNodeGravity(
     double px,
@@ -499,29 +506,41 @@ class GameEngine {
       final d = sqrt(d2);
       final nx = dx / d;
       final ny = dy / d;
-      final falloff = (1.0 - d / fieldR).clamp(0.0, 1.0);
       final spd = sqrt(vx * vx + vy * vy);
-      final isGrav = node.type == NodeType.gravity;
+      final isPurple = node.type == NodeType.gravity;
+      final isYellow =
+          node.type == NodeType.treasure || node.type == NodeType.boss;
+
+      // Smooth inverse-square law: peaks sharply near center, vanishes smoothly at fieldR
+      final softR = node.captureRadius * 0.72;
+      final invSq = (softR * softR) / (d2 + softR * softR);
+      final boundaryFade = (1.0 - d2 / (fieldR * fieldR)).clamp(0.0, 1.0);
+      final strength = (invSq * boundaryFade * 2.2).clamp(0.0, 1.0);
+
+      final double massMult = isYellow ? 1.75 : (isPurple ? 1.48 : 1.0);
+      final double baseG = isPurple ? 2650.0 : (isYellow ? 2450.0 : 1750.0);
 
       if (spd > slowThreshold) {
-        // High-speed slingshot deflection: curves flight direction toward the node
-        final pull = (isGrav ? 920.0 : 620.0) * (0.28 + 0.72 * falloff);
+        // High-speed inverse-square slingshot deflection
+        final pull = baseG * massMult * invSq * boundaryFade;
         vx += nx * pull * dt;
         vy += ny * pull * dt;
       } else {
-        // Low/moderate speed: draw smoothly into the node's orbit capture zone
-        final slowRatio = ((slowThreshold - spd) / slowThreshold).clamp(0.0, 1.0);
-        final pull = (isGrav ? 1050.0 : 780.0) *
-            (0.35 + 0.65 * falloff) *
-            (1.0 + slowRatio * 1.15);
-        // Gently damp outward/tangential drift so slow orbs settle cleanly into orbit
-        final damp = exp(-(1.1 + 2.1 * slowRatio * falloff) * dt);
+        // Speed & proximity dependent orbital capture pull
+        final slowRatio =
+            ((slowThreshold - spd) / slowThreshold).clamp(0.0, 1.0);
+        final pull = baseG *
+            massMult *
+            invSq *
+            boundaryFade *
+            (1.05 + slowRatio * 1.25);
+        final damp = exp(-(1.2 + 2.4 * slowRatio * strength) * dt);
         vx = vx * damp + nx * pull * dt;
         vy = vy * damp + ny * pull * dt;
       }
 
-      if (falloff > bestStrength) {
-        bestStrength = falloff;
+      if (strength > bestStrength) {
+        bestStrength = strength;
         bestNode = node;
       }
     }
@@ -597,6 +616,7 @@ class GameEngine {
   double slowMoTimeLeft = 0.0;
   bool hasShield = false;
   double invulnTimeLeft = 0.0;
+  double portalGraceTime = 0.0;
 
   // Hit-stop
   double hitStopLeft = 0.0;
@@ -728,6 +748,7 @@ class GameEngine {
     slowMoTimeLeft = 0.0;
     hasShield = false;
     invulnTimeLeft = 0.0;
+    portalGraceTime = 0.0;
     hitStopLeft = 0.0;
     _pendingDeathReason = null;
     _pendingDeathTheme = null;
@@ -1101,15 +1122,27 @@ class GameEngine {
     }
 
     // High-altitude Binary Orbit (İkiz Yörünge): twin companion nodes orbiting a shared center
+    // ~55% of binary systems also drift horizontally as a whole (moving barycenter!)
     if (type == NodeType.normal &&
-        idx >= 20 &&
+        idx >= 18 &&
         !prev.isBinary &&
-        _rng.nextDouble() < 0.11) {
+        _rng.nextDouble() < 0.14) {
       final bx = newX.clamp(112.0, logicalWidth - 112.0);
       const bR = 46.0;
       const bCap = 34.0;
       final bAng = _rng.nextDouble() * 2 * pi;
       final bSpd = (1.08 + difficulty * 0.42) * (_rng.nextBool() ? 1.0 : -1.0);
+      double bMoveAmp = 0.0;
+      double bMoveSpd = 0.0;
+      final bMovePhase = _rng.nextDouble() * 2 * pi;
+      if (_rng.nextDouble() < 0.55) {
+        final maxBShift =
+            min(bx - 96.0, (logicalWidth - 96.0) - bx).clamp(0.0, 48.0);
+        if (maxBShift >= 18.0) {
+          bMoveAmp = 18.0 + _rng.nextDouble() * (maxBShift - 18.0);
+          bMoveSpd = 0.85 + _rng.nextDouble() * 0.65;
+        }
+      }
       for (int k = 0; k < 2; k++) {
         final ang = (bAng + k * pi) % (2 * pi);
         nodes.add(OrbitNode(
@@ -1122,6 +1155,9 @@ class GameEngine {
           perfectRadius: bCap * 0.42,
           orbitRadius: bCap * 0.80,
           orbitSpeed: orbSpd * 1.08,
+          moveAmp: bMoveAmp,
+          moveSpeed: bMoveSpd,
+          movePhase: bMovePhase,
           binaryCenterX: bx,
           binaryCenterY: newY,
           binaryOrbitR: bR,
@@ -1384,6 +1420,9 @@ class GameEngine {
     if (invulnTimeLeft > 0) {
       invulnTimeLeft = max(0.0, invulnTimeLeft - dt);
     }
+    if (portalGraceTime > 0) {
+      portalGraceTime = max(0.0, portalGraceTime - dt);
+    }
     if (magnetTimeLeft > 0) {
       magnetTimeLeft = max(0.0, magnetTimeLeft - dt);
     }
@@ -1530,25 +1569,30 @@ class GameEngine {
       ));
     }
 
-    // Rising Plasma Tide (Classic, Daily & Hardcore modes, never in Tutorial)
+    // Rising Gama Radyasyonu (Classic, Daily & Hardcore modes, never in Tutorial)
+    // Moves gently while orbiting and slows to 25% during flight/fall so players
+    // can safely recover onto lower nodes without Gama jumping up beneath them.
     final hasTide = !isTutorial &&
         (mode == GameMode.classic ||
             mode == GameMode.daily ||
             mode == GameMode.hardcore);
     if (hasTide) {
-      final baseTideSpeed = 16.0 + (score / 120.0).clamp(0.0, 42.0);
-      final tideSpeed =
-          mode == GameMode.hardcore ? baseTideSpeed * 1.22 : baseTideSpeed;
-      tideY += tideSpeed * dt;
-      final minTideY = camY - logicalHeight * 0.32;
-      if (tideY < minTideY) tideY = minTideY;
+      final baseTideSpeed = 10.0 + (score / 185.0).clamp(0.0, 26.0);
+      final modeSpeed =
+          mode == GameMode.hardcore ? baseTideSpeed * 1.18 : baseTideSpeed;
+      final stateFactor = isOrbiting ? 1.0 : 0.25;
+      tideY += modeSpeed * stateFactor * dt;
+      if (isOrbiting) {
+        final minTideY = camY - logicalHeight * 0.54;
+        if (tideY < minTideY) tideY = minTideY;
+      }
       final gap = orbY - tideY;
       final targetDanger =
           isOrbiting ? (1.0 - (gap / 185.0)).clamp(0.0, 1.0) : 0.0;
       tideDangerIntensity +=
           (targetDanger - tideDangerIntensity) * (1.0 - exp(-6.0 * dt));
     } else {
-      tideY = camY - logicalHeight * 0.60;
+      tideY = camY - logicalHeight * 0.65;
       tideDangerIntensity = 0.0;
     }
 
@@ -1603,8 +1647,8 @@ class GameEngine {
 
       activeGravityNode = null;
       activeGravityStrength = 0.0;
-      if (hasTide && orbY < tideY + 10) {
-        _beginHitStop(theme, 'PLAZMA YÜKSELDİ!');
+      if (hasTide && portalGraceTime <= 0 && orbY < tideY + 8) {
+        _beginHitStop(theme, 'GAMA RADYASYONU!');
       }
     } else {
       // Universal speed-sensitive node gravity field (deflects fast orbs, captures slow orbs)
@@ -1718,26 +1762,42 @@ class GameEngine {
         }
       }
 
-      // Portal Pair teleports
+      // Portal Pair teleports (2x momentum boost & Gama-safe wormhole exit!)
       for (final p in portals) {
         if (p.cooldown > 0) continue;
         final dx = orbX - p.entryX;
         final dy = orbY - p.entryY;
-        if (dx * dx + dy * dy <= (p.radius + orbRadius) * (p.radius + orbRadius)) {
+        final hitR = p.radius + orbRadius + 4.0;
+        if (dx * dx + dy * dy <= hitR * hitR) {
           p.cooldown = 1.2;
           p.pulseAnim = 1.0;
           orbX = p.exitX;
           orbY = p.exitY;
-          orbVy = max(orbVy, 480.0);
+          // Preserve & double momentum (photon momentum!) with anti-tunneling cap
+          orbVx *= 2.0;
+          orbVy = max(orbVy * 2.0, 580.0);
+          final outSpd = sqrt(orbVx * orbVx + orbVy * orbVy);
+          if (outSpd > 1480.0) {
+            orbVx = orbVx / outSpd * 1480.0;
+            orbVy = orbVy / outSpd * 1480.0;
+          }
           lastLeftNode = null;
-          final pts = isFever ? 90 : 45;
+          // Cancel any Gama hit-stop race & grant brief post-wormhole Gama immunity
+          portalGraceTime = 0.85;
+          _pendingDeathReason = null;
+          _pendingDeathTheme = null;
+          hitStopLeft = 0.0;
+          if (tideY > p.exitY - logicalHeight * 0.44) {
+            tideY = p.exitY - logicalHeight * 0.44;
+          }
+          final pts = (isFever ? 90 : 45) * (mode == GameMode.hardcore ? 2 : 1);
           score += pts;
           _checkBestScore();
-          shakeIntensity = 6.0;
+          shakeIntensity = 6.5;
           NativeBridge.playSound('portal');
           NativeBridge.hapticMedium();
           _spawnBurst(p.entryX, p.entryY, theme.secondary, 16, speed: 180);
-          _spawnBurst(p.exitX, p.exitY, theme.primary, 20, speed: 220);
+          _spawnBurst(p.exitX, p.exitY, theme.primary, 22, speed: 250);
           shockwaves.add(Shockwave(
             x: p.entryX,
             y: p.entryY,
@@ -1748,12 +1808,12 @@ class GameEngine {
           shockwaves.add(Shockwave(
             x: p.exitX,
             y: p.exitY,
-            maxRadius: 72,
+            maxRadius: 78,
             maxLife: 0.55,
             color: theme.primary,
           ));
           floatingTexts.add(FloatingText(
-            text: 'PORTAL! +$pts',
+            text: 'PORTAL 2x HIZ! +$pts',
             x: p.exitX,
             y: p.exitY + 26,
             color: theme.primary,
@@ -1856,14 +1916,17 @@ class GameEngine {
         }
       }
 
-      // Node capture
+      // Node capture (direct orbit snap when entering dotted outer ring slowly)
+      final flightSpd = sqrt(orbVx * orbVx + orbVy * orbVy);
       for (final node in nodes) {
         if (node == lastLeftNode) continue;
         final dx = orbX - node.x;
         final dy = orbY - node.y;
         final distSq = dx * dx + dy * dy;
         final capR = node.currentCaptureRadius(time);
-        if (distSq <= capR * capR) {
+        final effectiveCapR =
+            flightSpd <= 440.0 ? capR * 1.26 : capR;
+        if (distSq <= effectiveCapR * effectiveCapR) {
           final dist = sqrt(distSq);
           final entryAngle = atan2(dy, dx);
 
@@ -1944,15 +2007,18 @@ class GameEngine {
             }
           }
 
-          _landOnNode(node, dist, capR, entryAngle, theme);
+          _landOnNode(node, min(dist, capR), capR, entryAngle, theme);
           break;
         }
       }
 
-      // Fall check: falling below the bottom of the screen ends the run in all modes
+      // Fall / Gama Radyasyonu check (immune during post-wormhole grace period)
       final fallThreshold = hasTide ? tideY + 8 : camY - logicalHeight * 0.30;
-      if (orbY < fallThreshold) {
-        _beginHitStop(theme, 'YÖRÜNGEDEN DÜŞTÜN!');
+      if (portalGraceTime <= 0 && orbY < fallThreshold) {
+        _beginHitStop(
+          theme,
+          hasTide ? 'GAMA RADYASYONU!' : 'YÖRÜNGEDEN DÜŞTÜN!',
+        );
         return;
       }
 

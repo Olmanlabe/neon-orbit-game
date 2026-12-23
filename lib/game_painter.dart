@@ -2550,6 +2550,28 @@ class GamePainter extends CustomPainter {
         ..strokeWidth = 1.2 * scale
         ..strokeCap = StrokeCap.round,
     );
+
+    if (tideScreenY < size.height - 26 * scale) {
+      final labelAlpha = ((size.height - tideScreenY) / (80 * scale))
+          .clamp(0.0, 1.0) *
+          0.55;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: 'GAMA RADYASYONU',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: labelAlpha),
+            fontSize: 9.5 * scale,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 2.6,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(
+        canvas,
+        Offset((size.width - tp.width) / 2, tideScreenY + 12 * scale),
+      );
+    }
   }
 
   void _drawBumper(
