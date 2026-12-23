@@ -32,4 +32,20 @@ void main() {
     }
     expect(engine.camY, greaterThan(startCamY));
   });
+
+  test('Interactive tutorial starts, ticks cleanly, and never freezes', () {
+    final engine = GameEngine();
+    final theme = gameThemes.first.resolved(false);
+
+    engine.startTutorial();
+    expect(engine.isTutorial, isTrue);
+    expect(engine.state, GameState.playing);
+    expect(engine.nodes.length, 5);
+
+    for (int i = 0; i < 60; i++) {
+      engine.update(0.016, theme);
+    }
+    expect(engine.isTutorial, isTrue);
+    expect(engine.nodes.length, 5);
+  });
 }

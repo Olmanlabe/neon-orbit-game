@@ -1603,8 +1603,10 @@ class GameEngine {
       trail.add(TrailPoint(orbX, orbY, isFever ? 0.55 : 0.36));
     }
 
-    while (nodes.last.y < camY + logicalHeight * 1.4) {
-      _spawnNextNode();
+    if (!isTutorial) {
+      while (nodes.last.y < camY + logicalHeight * 1.4) {
+        _spawnNextNode();
+      }
     }
     final pruneY = camY - logicalHeight * 0.8;
     nodes.removeWhere((n) => n.y < pruneY && n != currentNode);
