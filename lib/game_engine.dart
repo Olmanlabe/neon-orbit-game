@@ -2199,6 +2199,27 @@ class GameEngine {
     onStateChanged?.call();
   }
 
+  /// Ends an active run from the Pause popup using the same persistence & menu
+  /// transition mechanics as losing and returning to the main screen.
+  void abandonRunToMenu() {
+    NativeBridge.stopMusic();
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    if (!devMode && !isTutorial) {
+      if (mode != GameMode.zen && score > 0) {
+        profile.recordScore(score);
+      }
+      profile.saveStats();
+      NativeBridge.setInt('best_score', bestScore);
+      NativeBridge.setInt('daily_best_$todayDateKey', dailyBest);
+      NativeBridge.setInt('sprint_best', sprintBest);
+      NativeBridge.setInt('best_height', bestHeight.round());
+      NativeBridge.setInt('total_shards', totalShards);
+    }
+    resetWorld(toMenu: true);
+    onStateChanged?.call();
+  }
+
   void _spawnBurst(double x, double y, Color color, int count,
       {double speed = 160}) {
     for (int i = 0; i < count; i++) {

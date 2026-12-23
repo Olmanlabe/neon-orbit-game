@@ -47,6 +47,8 @@ class _GameScreenState extends State<GameScreen>
   late final GameEngine _engine;
   late final Ticker _ticker;
   late final AnimationController _menuVeilCtrl;
+  late final AnimationController _pausePopupCtrl;
+  late final AnimationController _countdownCtrl;
   final ValueNotifier<int> _frameTick = ValueNotifier<int>(0);
   final ValueNotifier<int> _blurCanvasTick = ValueNotifier<int>(0);
   final ValueNotifier<int> _hudTick = ValueNotifier<int>(0);
@@ -62,6 +64,9 @@ class _GameScreenState extends State<GameScreen>
   bool _isDarkMode = false;
   bool _muted = false;
   bool _pausedOverlay = false;
+  bool _showPausePopup = false;
+  int _countdownValue = 0;
+  int _countdownToken = 0;
   bool _showIntro = true;
   double _introReveal = 0.0;
   bool _tutorialDone = true;
@@ -90,6 +95,15 @@ class _GameScreenState extends State<GameScreen>
       vsync: this,
       duration: const Duration(milliseconds: 240),
       value: 1.0,
+    );
+    _pausePopupCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      reverseDuration: const Duration(milliseconds: 190),
+    );
+    _countdownCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
     );
     _engine = GameEngine();
     _engine.onHudChanged = () {
@@ -212,6 +226,80 @@ class _GameScreenState extends State<GameScreen>
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
     });
+    _frameTick.value++;
+    _hudTick.value++;
+    _blurCanvasTick.value++;
+  }
+
+  void _openPausePopup() {
+    if (_engine.state != GameState.playing ||
+        _showPausePopup ||
+        _countdownValue > 0) {
+      return;
+    }
+    _engine.isAiming = false;
+    NativeBridge.stopMusic();
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    setState(() {
+      _pausedOverlay = true;
+      _showPausePopup = true;
+    });
+    _pausePopupCtrl.forward(from: 0.0);
+  }
+
+  Future<void> _resumeWithCountdown() async {
+    if (!_showPausePopup) return;
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    await _pausePopupCtrl.reverse();
+    if (!mounted || _engine.state != GameState.playing) return;
+    final token = ++_countdownToken;
+    setState(() {
+      _showPausePopup = false;
+      _pausedOverlay = true;
+    });
+
+    for (final step in const [3, 2, 1]) {
+      if (!mounted ||
+          token != _countdownToken ||
+          _engine.state != GameState.playing) {
+        return;
+      }
+      setState(() => _countdownValue = step);
+      NativeBridge.playSound('aim_tick');
+      NativeBridge.hapticLight();
+      await _countdownCtrl.forward(from: 0.0);
+    }
+
+    if (!mounted ||
+        token != _countdownToken ||
+        _engine.state != GameState.playing) {
+      return;
+    }
+    NativeBridge.playSound('capture');
+    NativeBridge.hapticMedium();
+    setState(() {
+      _countdownValue = 0;
+      _pausedOverlay = false;
+      _lastElapsed = null;
+    });
+    if (!_muted) {
+      NativeBridge.startMusic();
+    }
+  }
+
+  Future<void> _quitToMenuFromPause() async {
+    _countdownToken++;
+    await _pausePopupCtrl.reverse();
+    if (!mounted) return;
+    setState(() {
+      _showPausePopup = false;
+      _countdownValue = 0;
+      _pausedOverlay = false;
+      _lastElapsed = null;
+    });
+    _engine.abandonRunToMenu();
   }
 
   void _toggleMute() {
@@ -1172,6 +1260,8 @@ class _GameScreenState extends State<GameScreen>
     NativeBridge.stopMusic();
     _ticker.dispose();
     _menuVeilCtrl.dispose();
+    _pausePopupCtrl.dispose();
+    _countdownCtrl.dispose();
     _frameTick.dispose();
     _blurCanvasTick.dispose();
     _hudTick.dispose();
@@ -1392,6 +1482,14 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
           ),
+
+          // Centered animated Pause Popup (in-game only)
+          if (_showPausePopup && _engine.state == GameState.playing)
+            _buildPausePopupOverlay(),
+
+          // Animated 3-2-1 Resume Countdown overlay
+          if (_countdownValue > 0 && _engine.state == GameState.playing)
+            _buildCountdownOverlay(),
 
           // First-launch interactive Tutorial prompt (with "Tekrar Gösterme" option)
           if (_showTutorialPrompt && !_showIntro && _engine.state == GameState.menu)
@@ -2164,24 +2262,56 @@ class _GameScreenState extends State<GameScreen>
             )
           else
             const Spacer(),
-          // Right: Single quiet Settings / Pause button
+          // Right: Distinct sleek Pause pill while playing, quiet Settings icon on menu
           Expanded(
             child: Align(
               alignment: Alignment.topRight,
-              child: _ScaleTap(
-                onTap: _openSettingsSheet,
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Icon(
-                    _engine.state == GameState.playing
-                        ? Icons.pause_rounded
-                        : Icons.tune_rounded,
-                    color: _theme.ink.withValues(alpha: 0.8),
-                    size: 22,
-                  ),
-                ),
-              ),
+              child: _engine.state == GameState.playing
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 2, right: 4),
+                      child: _ScaleTap(
+                        onTap: _openPausePopup,
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: _theme.surface.withValues(
+                              alpha: _theme.isLight ? 0.84 : 0.72,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: _theme.ink.withValues(alpha: 0.14),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: _theme.isLight ? 0.08 : 0.28,
+                                ),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            Icons.pause_rounded,
+                            color: _theme.ink.withValues(alpha: 0.88),
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                    )
+                  : _ScaleTap(
+                      onTap: _openSettingsSheet,
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Icon(
+                          Icons.tune_rounded,
+                          color: _theme.ink.withValues(alpha: 0.8),
+                          size: 22,
+                        ),
+                      ),
+                    ),
             ),
           ),
         ],
@@ -2373,7 +2503,7 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  /// Refined editorial Game Over panel
+  /// Refined editorial Game Over panel with prominent Share button
   Widget _buildGameOverOverlay() {
     return Center(
       child: Container(
@@ -2397,38 +2527,15 @@ class _GameScreenState extends State<GameScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: double.infinity,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Text(
-                    _engine.isNewBest ? 'Yeni Rekor' : 'Tur Bitti',
-                    style: TextStyle(
-                      color: _engine.isNewBest
-                          ? _theme.gold
-                          : _theme.ink.withValues(alpha: 0.5),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.2,
-                    ),
-                  ),
-                  Positioned(
-                    right: 0,
-                    child: _ScaleTap(
-                      onTap: _shareScoreCard,
-                      child: SizedBox(
-                        width: 38,
-                        height: 38,
-                        child: Icon(
-                          Icons.ios_share_rounded,
-                          color: _theme.ink.withValues(alpha: 0.65),
-                          size: 19,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+            Text(
+              _engine.isNewBest ? 'YENİ REKOR' : 'TUR BİTTİ',
+              style: TextStyle(
+                color: _engine.isNewBest
+                    ? _theme.gold
+                    : _theme.ink.withValues(alpha: 0.5),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.8,
               ),
             ),
             const SizedBox(height: 6),
@@ -2441,7 +2548,7 @@ class _GameScreenState extends State<GameScreen>
                 height: 1.0,
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Text(
               'En İyi ${_engine.activeModeBest}  ·  Kombo x${_engine.maxCombo}  ·  +${_engine.runShards} ♦',
               style: TextStyle(
@@ -2450,7 +2557,7 @@ class _GameScreenState extends State<GameScreen>
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
             if (_engine.canRevive()) ...[
               _ScaleTap(
                 onTap: () => _engine.revive(_theme),
@@ -2460,6 +2567,9 @@ class _GameScreenState extends State<GameScreen>
                   decoration: BoxDecoration(
                     color: _theme.gold.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(23),
+                    border: Border.all(
+                      color: _theme.gold.withValues(alpha: 0.30),
+                    ),
                   ),
                   alignment: Alignment.center,
                   child: Text(
@@ -2488,18 +2598,77 @@ class _GameScreenState extends State<GameScreen>
                   borderRadius: BorderRadius.circular(25),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
-                  'TEKRAR OYNA',
-                  style: TextStyle(
-                    color: Color(0xFFF7F5F0),
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 2.0,
-                  ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.replay_rounded,
+                      color: Color(0xFFF7F5F0),
+                      size: 18,
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'TEKRAR OYNA',
+                      style: TextStyle(
+                        color: Color(0xFFF7F5F0),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.8,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
+            // Prominent full-sized Share button matching main Game Over actions
+            _ScaleTap(
+              onTap: _shareScoreCard,
+              child: Container(
+                width: double.infinity,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: _theme.primary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: _theme.primary.withValues(alpha: 0.38),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_sharingCard)
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(_theme.primary),
+                        ),
+                      )
+                    else
+                      Icon(
+                        Icons.share_rounded,
+                        color: _theme.primary,
+                        size: 18,
+                      ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _sharingCard ? 'HAZIRLANIYOR...' : 'SKORU PAYLAŞ',
+                      style: TextStyle(
+                        color: _theme.primary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             _ScaleTap(
               onTap: () {
                 NativeBridge.playSound('shard');
@@ -2511,18 +2680,390 @@ class _GameScreenState extends State<GameScreen>
               child: Container(
                 width: double.infinity,
                 height: 46,
-                alignment: Alignment.center,
-                child: Text(
-                  'Ana Ekrana Dön',
-                  style: TextStyle(
-                    color: _theme.ink.withValues(alpha: 0.65),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
+                decoration: BoxDecoration(
+                  color: _theme.ink.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(23),
+                  border: Border.all(
+                    color: _theme.ink.withValues(alpha: 0.08),
                   ),
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.home_rounded,
+                      color: _theme.ink.withValues(alpha: 0.72),
+                      size: 18,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      'Ana Ekrana Dön',
+                      style: TextStyle(
+                        color: _theme.ink.withValues(alpha: 0.75),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Centered animated Pause Popup shown only during gameplay
+  Widget _buildPausePopupOverlay() {
+    final t = _theme;
+    final modeLabel = _engine.mode == GameMode.sprint
+        ? '60 sn Sprint'
+        : (_engine.mode == GameMode.daily
+            ? 'Günlük Yörünge'
+            : (_engine.mode == GameMode.zen ? 'Zen Modu' : 'Klasik'));
+
+    return Positioned.fill(
+      child: AnimatedBuilder(
+        animation: _pausePopupCtrl,
+        builder: (context, child) {
+          final raw = _pausePopupCtrl.value.clamp(0.0, 1.0);
+          final isReversing =
+              _pausePopupCtrl.status == AnimationStatus.reverse;
+          final fadeT = Curves.easeOut.transform(raw);
+          final scaleT = isReversing
+              ? (0.90 + 0.10 * Curves.easeInCubic.transform(raw))
+              : (0.86 + 0.14 * Curves.easeOutBack.transform(raw));
+          final slideY = (1.0 - Curves.easeOutCubic.transform(raw)) * 18.0;
+
+          return Stack(
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _resumeWithCountdown,
+                child: Container(
+                  color: Colors.black.withValues(
+                    alpha: (t.isLight ? 0.30 : 0.54) * fadeT,
+                  ),
+                ),
+              ),
+              Center(
+                child: Opacity(
+                  opacity: fadeT,
+                  child: Transform.translate(
+                    offset: Offset(0, slideY),
+                    child: Transform.scale(
+                      scale: scaleT,
+                      child: child,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 28),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 22),
+          decoration: BoxDecoration(
+            color: t.surface.withValues(alpha: 0.97),
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(
+              color: t.ink.withValues(alpha: 0.10),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: t.isLight ? 0.16 : 0.52),
+                blurRadius: 36,
+                offset: const Offset(0, 14),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: t.primary.withValues(alpha: 0.13),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: t.primary.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Icon(
+                  Icons.pause_rounded,
+                  color: t.primary,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'DURAKLATILDI',
+                style: TextStyle(
+                  color: t.ink,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 2.2,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                'Skor ${_engine.score}  ·  $modeLabel',
+                style: TextStyle(
+                  color: t.ink.withValues(alpha: 0.52),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 22),
+              // Primary: Resume with 3-2-1 countdown
+              _ScaleTap(
+                onTap: _resumeWithCountdown,
+                child: Container(
+                  width: double.infinity,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: t.nodeBody,
+                    borderRadius: BorderRadius.circular(26),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.play_arrow_rounded,
+                        color: Color(0xFFF7F5F0),
+                        size: 22,
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'DEVAM ET',
+                        style: TextStyle(
+                          color: Color(0xFFF7F5F0),
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 2.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Light / Dark theme toggle button
+              _ScaleTap(
+                onTap: _toggleDarkMode,
+                child: Container(
+                  width: double.infinity,
+                  height: 52,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: t.ink.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: t.ink.withValues(alpha: 0.09),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        transitionBuilder: (child, anim) => RotationTransition(
+                          turns: Tween<double>(begin: 0.75, end: 1.0)
+                              .animate(anim),
+                          child: FadeTransition(opacity: anim, child: child),
+                        ),
+                        child: Icon(
+                          _isDarkMode
+                              ? Icons.dark_mode_rounded
+                              : Icons.light_mode_rounded,
+                          key: ValueKey(_isDarkMode),
+                          color: _isDarkMode ? t.gold : t.primary,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _isDarkMode ? 'Karanlık Tema' : 'Aydınlık Tema',
+                          style: TextStyle(
+                            color: t.ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      _cleanSwitch(t, _isDarkMode),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Return to Main Menu (uses same persistence & menu transition as losing)
+              _ScaleTap(
+                onTap: _quitToMenuFromPause,
+                child: Container(
+                  width: double.infinity,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: t.danger.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: t.danger.withValues(alpha: 0.24),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.home_rounded,
+                        color: t.danger,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Ana Menüye Dön',
+                        style: TextStyle(
+                          color: t.danger,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Animated 3 → 2 → 1 Resume Countdown overlay
+  Widget _buildCountdownOverlay() {
+    final t = _theme;
+    return Positioned.fill(
+      child: AbsorbPointer(
+        child: AnimatedBuilder(
+          animation: _countdownCtrl,
+          builder: (context, _) {
+            final p = _countdownCtrl.value.clamp(0.0, 1.0);
+            final popIn = p < 0.28
+                ? Curves.easeOutBack.transform(p / 0.28)
+                : 1.0;
+            final settleScale = p < 0.28
+                ? (0.55 + 0.45 * popIn)
+                : (1.0 - 0.08 * ((p - 0.28) / 0.72));
+            final numOpacity = p < 0.14
+                ? (p / 0.14)
+                : (p > 0.80 ? (1.0 - (p - 0.80) / 0.20) : 1.0);
+            final rippleScale = 0.88 + 0.78 * Curves.easeOutCubic.transform(p);
+            final rippleAlpha = (1.0 - p).clamp(0.0, 1.0) * 0.42;
+
+            return Container(
+              color: Colors.black.withValues(
+                alpha: t.isLight ? 0.16 : 0.30,
+              ),
+              alignment: Alignment.center,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 152,
+                    height: 152,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Expanding ripple ring
+                        Transform.scale(
+                          scale: rippleScale,
+                          child: Container(
+                            width: 112,
+                            height: 112,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: t.primary.withValues(alpha: rippleAlpha),
+                                width: 2.2,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Frosted-look circular medallion
+                        Container(
+                          width: 112,
+                          height: 112,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: t.surface.withValues(alpha: 0.94),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: t.isLight ? 0.14 : 0.46,
+                                ),
+                                blurRadius: 28,
+                                offset: const Offset(0, 10),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Sweeping countdown progress ring
+                        SizedBox(
+                          width: 112,
+                          height: 112,
+                          child: CustomPaint(
+                            painter: _CountdownRingPainter(
+                              progress: (1.0 - p).clamp(0.0, 1.0),
+                              trackColor: t.ink.withValues(alpha: 0.10),
+                              activeColor: t.primary,
+                            ),
+                          ),
+                        ),
+                        // Popping countdown digit
+                        Opacity(
+                          opacity: numOpacity.clamp(0.0, 1.0),
+                          child: Transform.scale(
+                            scale: settleScale,
+                            child: Text(
+                              '$_countdownValue',
+                              style: TextStyle(
+                                color: t.ink,
+                                fontSize: 54,
+                                fontWeight: FontWeight.w300,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'HAZIRLAN',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 3.2,
+                      shadows: const [
+                        Shadow(
+                          color: Colors.black45,
+                          blurRadius: 8,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
@@ -2836,3 +3377,54 @@ class _ScaleTapState extends State<_ScaleTap> {
     );
   }
 }
+
+class _CountdownRingPainter extends CustomPainter {
+  final double progress;
+  final Color trackColor;
+  final Color activeColor;
+
+  const _CountdownRingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.activeColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const double halfPi = 1.5707963267948966;
+    const double twoPi = 6.283185307179586;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width / 2) - 4.0;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2,
+    );
+
+    if (progress > 0.005) {
+      canvas.drawArc(
+        rect,
+        -halfPi,
+        twoPi * progress,
+        false,
+        Paint()
+          ..color = activeColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.6
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CountdownRingPainter old) =>
+      old.progress != progress ||
+      old.trackColor != trackColor ||
+      old.activeColor != activeColor;
+}
+
