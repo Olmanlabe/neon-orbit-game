@@ -527,8 +527,8 @@ class _GameScreenState extends State<GameScreen>
   Widget build(BuildContext context) {
     final topPad = MediaQuery.of(context).padding.top;
     final targetBlur = _engine.state == GameState.menu
-        ? 7.0
-        : (_engine.state == GameState.gameOver ? 5.0 : 0.0);
+        ? 5.5
+        : (_engine.state == GameState.gameOver ? 4.5 : 0.0);
     final uiReveal = _showIntro ? _introReveal : 1.0;
 
     final liveCanvas = RepaintBoundary(
@@ -547,7 +547,7 @@ class _GameScreenState extends State<GameScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Live gameplay canvas wrapped in fast direct ImageFiltered (enabled ONLY in Menu/GameOver)
+          // Live gameplay canvas: sharp center, feathered top & bottom blur in Menu/GameOver
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onPanStart: _engine.state == GameState.playing && !_pausedOverlay
@@ -568,45 +568,77 @@ class _GameScreenState extends State<GameScreen>
               curve: Curves.easeOutCubic,
               child: liveCanvas,
               builder: (_, sigma, child) {
-                final strength = (sigma / 7.0).clamp(0.0, 1.0);
+                final strength = (sigma / 5.5).clamp(0.0, 1.0);
+                if (sigma <= 0.1) {
+                  return child!;
+                }
                 return Stack(
                   fit: StackFit.expand,
                   children: [
-                    ImageFiltered(
-                      enabled: sigma > 0.1,
-                      imageFilter: ImageFilter.blur(
-                        sigmaX: sigma,
-                        sigmaY: sigma,
-                        tileMode: TileMode.clamp,
-                      ),
-                      child: child,
-                    ),
-                    if (strength > 0.01)
-                      IgnorePointer(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              stops: const [0.0, 0.45, 1.0],
-                              colors: [
-                                _theme.bgTop.withValues(
-                                  alpha: (_theme.isLight ? 0.54 : 0.46) *
-                                      strength,
-                                ),
-                                _theme.bgBottom.withValues(
-                                  alpha: (_theme.isLight ? 0.22 : 0.20) *
-                                      strength,
-                                ),
-                                _theme.bgBottom.withValues(
-                                  alpha: (_theme.isLight ? 0.66 : 0.56) *
-                                      strength,
-                                ),
-                              ],
+                    // 1. Crystal-clear live canvas visible through the center window
+                    child!,
+                    // 2. Feathered top & bottom blur (transparent in center!)
+                    IgnorePointer(
+                      child: ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (bounds) => const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: [0.0, 0.24, 0.39, 0.62, 0.77, 1.0],
+                          colors: [
+                            Colors.white,
+                            Colors.white,
+                            Colors.transparent,
+                            Colors.transparent,
+                            Colors.white,
+                            Colors.white,
+                          ],
+                        ).createShader(bounds),
+                        child: ImageFiltered(
+                          imageFilter: ImageFilter.blur(
+                            sigmaX: sigma,
+                            sigmaY: sigma,
+                            tileMode: TileMode.clamp,
+                          ),
+                          child: CustomPaint(
+                            painter: GamePainter(
+                              engine: _engine,
+                              theme: _theme,
+                              repaint: _frameTick,
                             ),
+                            size: Size.infinite,
                           ),
                         ),
                       ),
+                    ),
+                    // 3. Soft atmospheric tint ONLY at top & bottom edges (center stays 100% clear)
+                    IgnorePointer(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.0, 0.26, 0.42, 0.60, 0.78, 1.0],
+                            colors: [
+                              _theme.bgTop.withValues(
+                                alpha: (_theme.isLight ? 0.58 : 0.50) * strength,
+                              ),
+                              _theme.bgTop.withValues(
+                                alpha: (_theme.isLight ? 0.28 : 0.24) * strength,
+                              ),
+                              Colors.transparent,
+                              Colors.transparent,
+                              _theme.bgBottom.withValues(
+                                alpha: (_theme.isLight ? 0.36 : 0.30) * strength,
+                              ),
+                              _theme.bgBottom.withValues(
+                                alpha: (_theme.isLight ? 0.74 : 0.64) * strength,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 );
               },
