@@ -1203,8 +1203,8 @@ class _GameScreenState extends State<GameScreen>
           ),
           (
             GameMode.daily,
-            'Günlük · ${GameEngine.dailyRuleTitle(GameEngine.todayDailyRule)}',
-            GameEngine.dailyRuleSubtitle(GameEngine.todayDailyRule),
+            'Günlük',
+            '${GameEngine.dailyRuleTitle(GameEngine.todayDailyRule)} · ${GameEngine.dailyRuleSubtitle(GameEngine.todayDailyRule)}',
             'Bugün ${_engine.dailyBest}',
           ),
           (
@@ -1225,23 +1225,23 @@ class _GameScreenState extends State<GameScreen>
           opacity: fade,
           child: Center(
             child: ScaleTransition(
-              scale: Tween<double>(begin: 0.90, end: 1.0).animate(scale),
+              scale: Tween<double>(begin: 0.92, end: 1.0).animate(scale),
               child: Material(
                   color: Colors.transparent,
                   child: Container(
                     width: MediaQuery.of(ctx).size.width - 44,
                     constraints: const BoxConstraints(maxWidth: 370),
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
                     decoration: BoxDecoration(
                       color: t.surface.withValues(alpha: 0.97),
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(
-                        color: t.ink.withValues(alpha: 0.08),
+                        color: t.ink.withValues(alpha: 0.09),
                       ),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black
-                              .withValues(alpha: t.isLight ? 0.14 : 0.5),
+                              .withValues(alpha: t.isLight ? 0.14 : 0.52),
                           blurRadius: 36,
                           offset: const Offset(0, 14),
                         ),
@@ -1298,22 +1298,23 @@ class _GameScreenState extends State<GameScreen>
                                 Navigator.of(ctx).pop();
                               },
                               child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
+                                duration: const Duration(milliseconds: 200),
+                                curve: Curves.easeOutCubic,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
                                   vertical: 12,
                                 ),
                                 decoration: BoxDecoration(
                                   color: active
-                                      ? t.primary.withValues(
-                                          alpha: t.isLight ? 0.10 : 0.18)
-                                      : t.ink.withValues(alpha: 0.035),
+                                      ? t.ink.withValues(
+                                          alpha: t.isLight ? 0.065 : 0.09)
+                                      : t.ink.withValues(alpha: 0.03),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: active
-                                        ? t.primary.withValues(alpha: 0.65)
-                                        : t.ink.withValues(alpha: 0.06),
-                                    width: active ? 1.4 : 1.0,
+                                        ? t.primary.withValues(alpha: 0.55)
+                                        : t.ink.withValues(alpha: 0.07),
+                                    width: active ? 1.3 : 1.0,
                                   ),
                                 ),
                                 child: Row(
@@ -1324,15 +1325,15 @@ class _GameScreenState extends State<GameScreen>
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
                                         color: active
-                                            ? t.primary
-                                            : t.ink.withValues(alpha: 0.07),
+                                            ? t.primary.withValues(alpha: 0.16)
+                                            : t.ink.withValues(alpha: 0.06),
                                       ),
                                       child: Icon(
                                         _modeIcon(m),
                                         size: 19,
                                         color: active
-                                            ? Colors.white
-                                            : t.ink.withValues(alpha: 0.72),
+                                            ? t.primary
+                                            : t.ink.withValues(alpha: 0.68),
                                       ),
                                     ),
                                     const SizedBox(width: 13),
@@ -1343,35 +1344,43 @@ class _GameScreenState extends State<GameScreen>
                                         children: [
                                           Row(
                                             children: [
-                                              Text(
-                                                title,
-                                                style: TextStyle(
-                                                  color: t.ink,
-                                                  fontSize: 14.5,
-                                                  fontWeight: FontWeight.w700,
+                                              Expanded(
+                                                child: Text(
+                                                  title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: t.ink,
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
                                                 ),
                                               ),
-                                              const Spacer(),
+                                              const SizedBox(width: 8),
                                               Text(
                                                 meta,
                                                 style: TextStyle(
                                                   color: active
                                                       ? t.primary
                                                       : t.ink.withValues(
-                                                          alpha: 0.45),
+                                                          alpha: 0.48),
                                                   fontSize: 11.5,
                                                   fontWeight: FontWeight.w600,
                                                 ),
                                               ),
                                             ],
                                           ),
-                                          const SizedBox(height: 2),
+                                          const SizedBox(height: 3),
                                           Text(
                                             desc,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               color:
                                                   t.ink.withValues(alpha: 0.56),
                                               fontSize: 11.5,
+                                              height: 1.28,
                                             ),
                                           ),
                                         ],
@@ -1833,16 +1842,16 @@ class _GameScreenState extends State<GameScreen>
                 width: double.infinity,
                 height: 50,
                 decoration: BoxDecoration(
-                  color: t.nodeBody,
+                  color: t.ink,
                   borderRadius: BorderRadius.circular(25),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
+                child: Text(
                   'ÖDÜLÜ AL',
                   style: TextStyle(
-                    color: Color(0xFFF7F5F0),
+                    color: t.bgTop,
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     letterSpacing: 2.0,
                   ),
                 ),
@@ -2111,16 +2120,16 @@ class _GameScreenState extends State<GameScreen>
                 width: double.infinity,
                 height: 50,
                 decoration: BoxDecoration(
-                  color: t.nodeBody,
+                  color: t.ink,
                   borderRadius: BorderRadius.circular(25),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
+                child: Text(
                   'EĞİTİME BAŞLA',
                   style: TextStyle(
-                    color: Color(0xFFF7F5F0),
+                    color: t.bgTop,
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     letterSpacing: 2.0,
                   ),
                 ),
@@ -2207,16 +2216,16 @@ class _GameScreenState extends State<GameScreen>
                 width: double.infinity,
                 height: 50,
                 decoration: BoxDecoration(
-                  color: t.nodeBody,
+                  color: t.ink,
                   borderRadius: BorderRadius.circular(25),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
+                child: Text(
                   'OYUNA BAŞLA',
                   style: TextStyle(
-                    color: Color(0xFFF7F5F0),
+                    color: t.bgTop,
                     fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     letterSpacing: 2.0,
                   ),
                 ),
@@ -2616,24 +2625,24 @@ class _GameScreenState extends State<GameScreen>
                       width: 192,
                       height: 56,
                       decoration: BoxDecoration(
-                        color: t.nodeBody,
+                        color: t.ink,
                         borderRadius: BorderRadius.circular(28),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black
-                                .withValues(alpha: t.isLight ? 0.16 : 0.45),
-                            blurRadius: 18,
+                                .withValues(alpha: t.isLight ? 0.16 : 0.42),
+                            blurRadius: 20,
                             offset: const Offset(0, 7),
                           ),
                         ],
                       ),
                       alignment: Alignment.center,
-                      child: const Text(
+                      child: Text(
                         'OYNA',
                         style: TextStyle(
-                          color: Color(0xFFF7F5F0),
+                          color: t.bgTop,
                           fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                           letterSpacing: 3.2,
                         ),
                       ),
@@ -3015,25 +3024,25 @@ class _GameScreenState extends State<GameScreen>
                 width: double.infinity,
                 height: 50,
                 decoration: BoxDecoration(
-                  color: _theme.nodeBody,
+                  color: _theme.ink,
                   borderRadius: BorderRadius.circular(25),
                 ),
                 alignment: Alignment.center,
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.replay_rounded,
-                      color: Color(0xFFF7F5F0),
+                      color: _theme.bgTop,
                       size: 18,
                     ),
-                    SizedBox(width: 8),
+                    const SizedBox(width: 8),
                     Text(
                       'TEKRAR OYNA',
                       style: TextStyle(
-                        color: Color(0xFFF7F5F0),
+                        color: _theme.bgTop,
                         fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                         letterSpacing: 1.8,
                       ),
                     ),
@@ -3042,17 +3051,17 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
             const SizedBox(height: 10),
-            // Prominent full-sized Share button matching main Game Over actions
+            // Prominent full-sized Share button with calm unified editorial styling
             _ScaleTap(
               onTap: _shareScoreCard,
               child: Container(
                 width: double.infinity,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: _theme.primary.withValues(alpha: 0.14),
+                  color: _theme.ink.withValues(alpha: 0.075),
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: _theme.primary.withValues(alpha: 0.38),
+                    color: _theme.ink.withValues(alpha: 0.14),
                   ),
                 ),
                 alignment: Alignment.center,
@@ -3079,10 +3088,10 @@ class _GameScreenState extends State<GameScreen>
                     Text(
                       _sharingCard ? 'HAZIRLANIYOR...' : 'SKORU PAYLAŞ',
                       style: TextStyle(
-                        color: _theme.primary,
+                        color: _theme.ink,
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 1.5,
+                        letterSpacing: 1.4,
                       ),
                     ),
                   ],
@@ -3102,7 +3111,7 @@ class _GameScreenState extends State<GameScreen>
                 width: double.infinity,
                 height: 46,
                 decoration: BoxDecoration(
-                  color: _theme.ink.withValues(alpha: 0.06),
+                  color: _theme.ink.withValues(alpha: 0.04),
                   borderRadius: BorderRadius.circular(23),
                   border: Border.all(
                     color: _theme.ink.withValues(alpha: 0.08),
@@ -3114,14 +3123,14 @@ class _GameScreenState extends State<GameScreen>
                   children: [
                     Icon(
                       Icons.home_rounded,
-                      color: _theme.ink.withValues(alpha: 0.72),
+                      color: _theme.ink.withValues(alpha: 0.65),
                       size: 18,
                     ),
                     const SizedBox(width: 7),
                     Text(
                       'Ana Ekrana Dön',
                       style: TextStyle(
-                        color: _theme.ink.withValues(alpha: 0.75),
+                        color: _theme.ink.withValues(alpha: 0.70),
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
                       ),
@@ -3248,25 +3257,25 @@ class _GameScreenState extends State<GameScreen>
                   width: double.infinity,
                   height: 52,
                   decoration: BoxDecoration(
-                    color: t.nodeBody,
+                    color: t.ink,
                     borderRadius: BorderRadius.circular(26),
                   ),
                   alignment: Alignment.center,
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.play_arrow_rounded,
-                        color: Color(0xFFF7F5F0),
+                        color: t.bgTop,
                         size: 22,
                       ),
-                      SizedBox(width: 6),
+                      const SizedBox(width: 6),
                       Text(
                         'DEVAM ET',
                         style: TextStyle(
-                          color: Color(0xFFF7F5F0),
+                          color: t.bgTop,
                           fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                           letterSpacing: 2.0,
                         ),
                       ),
@@ -3372,7 +3381,7 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
               const SizedBox(height: 12),
-              // Instant Restart & Return to Main Menu (balanced 2-button row)
+              // Instant Restart & Return to Main Menu (calm unified editorial row)
               Row(
                 children: [
                   Expanded(
@@ -3381,10 +3390,10 @@ class _GameScreenState extends State<GameScreen>
                       child: Container(
                         height: 48,
                         decoration: BoxDecoration(
-                          color: t.primary.withValues(alpha: 0.12),
+                          color: t.ink.withValues(alpha: 0.065),
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
-                            color: t.primary.withValues(alpha: 0.28),
+                            color: t.ink.withValues(alpha: 0.12),
                           ),
                         ),
                         alignment: Alignment.center,
@@ -3393,16 +3402,16 @@ class _GameScreenState extends State<GameScreen>
                           children: [
                             Icon(
                               Icons.replay_rounded,
-                              color: t.primary,
+                              color: t.ink.withValues(alpha: 0.84),
                               size: 17,
                             ),
                             const SizedBox(width: 6),
                             Text(
                               'Yeniden',
                               style: TextStyle(
-                                color: t.primary,
+                                color: t.ink.withValues(alpha: 0.88),
                                 fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
@@ -3417,10 +3426,10 @@ class _GameScreenState extends State<GameScreen>
                       child: Container(
                         height: 48,
                         decoration: BoxDecoration(
-                          color: t.danger.withValues(alpha: 0.10),
+                          color: t.ink.withValues(alpha: 0.04),
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(
-                            color: t.danger.withValues(alpha: 0.24),
+                            color: t.ink.withValues(alpha: 0.09),
                           ),
                         ),
                         alignment: Alignment.center,
@@ -3429,16 +3438,16 @@ class _GameScreenState extends State<GameScreen>
                           children: [
                             Icon(
                               Icons.home_rounded,
-                              color: t.danger,
+                              color: t.ink.withValues(alpha: 0.68),
                               size: 17,
                             ),
                             const SizedBox(width: 6),
                             Text(
                               'Ana Menü',
                               style: TextStyle(
-                                color: t.danger,
+                                color: t.ink.withValues(alpha: 0.74),
                                 fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
@@ -3986,10 +3995,15 @@ class _ScaleTapState extends State<_ScaleTap> {
       },
       onTapCancel: () => setState(() => _pressed = false),
       child: AnimatedScale(
-        scale: _pressed ? 0.94 : 1.0,
-        duration: const Duration(milliseconds: 110),
+        scale: _pressed ? 0.955 : 1.0,
+        duration: const Duration(milliseconds: 120),
         curve: Curves.easeOutCubic,
-        child: widget.child,
+        child: AnimatedOpacity(
+          opacity: _pressed ? 0.86 : 1.0,
+          duration: const Duration(milliseconds: 100),
+          curve: Curves.easeOut,
+          child: widget.child,
+        ),
       ),
     );
   }
