@@ -59,6 +59,21 @@ class _ShopScreenState extends State<ShopScreen>
 
   bool get _isDev => widget.engine.devMode;
   String? _pendingKey;
+  String? _prestigeHint;
+
+  void _showPrestigeHint(String quest, String progress) {
+    NativeBridge.hapticLight();
+    setState(() {
+      _pendingKey = null;
+      _prestigeHint = 'Görev: $quest ($progress)';
+    });
+    Future.delayed(const Duration(milliseconds: 2400), () {
+      if (!mounted) return;
+      if (_prestigeHint == 'Görev: $quest ($progress)') {
+        setState(() => _prestigeHint = null);
+      }
+    });
+  }
 
   bool _confirmOrArmPurchase(String key) {
     if (_pendingKey == key) {
@@ -68,23 +83,30 @@ class _ShopScreenState extends State<ShopScreen>
     NativeBridge.playSound('shard');
     NativeBridge.hapticLight();
     setState(() {
+      _prestigeHint = null;
       _pendingKey = key;
     });
     return false;
   }
 
   Future<void> _handleThemeTap(int idx) async {
+    final item = gameThemes[idx];
     final unlocked =
         _isDev || widget.engine.profile.unlockedThemes.contains(idx);
-    final cost = gameThemes[idx].cost;
     if (!unlocked) {
-      if (widget.engine.totalShards < cost) {
+      if (item.prestigeQuest != null) {
+        _showPrestigeHint(
+            item.prestigeQuest!, '${widget.engine.bestScore} / 20000');
+        return;
+      }
+      if (widget.engine.totalShards < item.cost) {
         NativeBridge.hapticLight();
         return;
       }
       if (!_confirmOrArmPurchase('theme_$idx')) return;
     } else {
       _pendingKey = null;
+      _prestigeHint = null;
     }
     await widget.onSelectTheme(idx);
     if (!mounted) return;
@@ -99,10 +121,14 @@ class _ShopScreenState extends State<ShopScreen>
     final unlocked = _isDev || p.unlockedSkins.contains(idx);
     if (unlocked) {
       _pendingKey = null;
+      _prestigeHint = null;
       p.selectedSkinIdx = idx;
       if (!_isDev) await NativeBridge.setInt('selected_skin', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
+    } else if (item.prestigeQuest != null) {
+      _showPrestigeHint(item.prestigeQuest!, '${p.totalSlingshots} / 15');
+      return;
     } else if (widget.engine.totalShards >= item.cost) {
       if (!_confirmOrArmPurchase('skin_$idx')) return;
       widget.engine.totalShards -= item.cost;
@@ -126,10 +152,14 @@ class _ShopScreenState extends State<ShopScreen>
     final unlocked = _isDev || p.unlockedTrails.contains(idx);
     if (unlocked) {
       _pendingKey = null;
+      _prestigeHint = null;
       p.selectedTrailIdx = idx;
       if (!_isDev) await NativeBridge.setInt('selected_trail', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
+    } else if (item.prestigeQuest != null) {
+      _showPrestigeHint(item.prestigeQuest!, 'x${p.allTimeMaxCombo} / x18');
+      return;
     } else if (widget.engine.totalShards >= item.cost) {
       if (!_confirmOrArmPurchase('trail_$idx')) return;
       widget.engine.totalShards -= item.cost;
@@ -153,10 +183,14 @@ class _ShopScreenState extends State<ShopScreen>
     final unlocked = _isDev || p.unlockedNodes.contains(idx);
     if (unlocked) {
       _pendingKey = null;
+      _prestigeHint = null;
       p.selectedNodeIdx = idx;
       if (!_isDev) await NativeBridge.setInt('selected_node', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
+    } else if (item.prestigeQuest != null) {
+      _showPrestigeHint(item.prestigeQuest!, '${p.totalShieldsSmashed} / 40');
+      return;
     } else if (widget.engine.totalShards >= item.cost) {
       if (!_confirmOrArmPurchase('node_$idx')) return;
       widget.engine.totalShards -= item.cost;
@@ -180,10 +214,15 @@ class _ShopScreenState extends State<ShopScreen>
     final unlocked = _isDev || p.unlockedImpacts.contains(idx);
     if (unlocked) {
       _pendingKey = null;
+      _prestigeHint = null;
       p.selectedImpactIdx = idx;
       if (!_isDev) await NativeBridge.setInt('selected_impact', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
+    } else if (item.prestigeQuest != null) {
+      _showPrestigeHint(
+          item.prestigeQuest!, '${widget.engine.hardcoreBest} / 5000');
+      return;
     } else if (widget.engine.totalShards >= item.cost) {
       if (!_confirmOrArmPurchase('impact_$idx')) return;
       widget.engine.totalShards -= item.cost;
@@ -241,19 +280,38 @@ class _ShopScreenState extends State<ShopScreen>
                       NativeBridge.hapticLight();
                       return;
                     }
+                    if (widget.engine.profile.redeemedPromos.contains(code)) {
+                      setDlgState(() {
+                        isSuccess = false;
+                        feedback = 'Bu kod daha önce kullanıldı.';
+                      });
+                      NativeBridge.hapticLight();
+                      return;
+                    }
+                    if (code == kPrestigePromoCode) {
+                      final p = widget.engine.profile;
+                      await p.saveUnlockTheme(gameThemes.length - 1);
+                      await p.saveUnlockSkin(orbSkins.length - 1);
+                      await p.saveUnlockTrail(trailStyles.length - 1);
+                      await p.saveUnlockNode(nodeStyles.length - 1);
+                      await p.saveUnlockImpact(impactStyles.length - 1);
+                      await p.saveRedeemPromo(code);
+                      NativeBridge.playSound('mission');
+                      NativeBridge.hapticHeavy();
+                      widget.onProfileUpdated();
+                      if (mounted) setState(() {});
+                      setDlgState(() {
+                        isSuccess = true;
+                        feedback = '5 parçalık Prestij Seti açıldı!';
+                        ctrl.clear();
+                      });
+                      return;
+                    }
                     final reward = promoCodeRewards[code];
                     if (reward == null) {
                       setDlgState(() {
                         isSuccess = false;
                         feedback = 'Geçersiz promosyon kodu.';
-                      });
-                      NativeBridge.hapticLight();
-                      return;
-                    }
-                    if (widget.engine.profile.redeemedPromos.contains(code)) {
-                      setDlgState(() {
-                        isSuccess = false;
-                        feedback = 'Bu kod daha önce kullanıldı.';
                       });
                       NativeBridge.hapticLight();
                       return;
@@ -638,22 +696,24 @@ class _ShopScreenState extends State<ShopScreen>
                         child: _buildGrid(t),
                       ),
                     ),
-                    // Subtle floating "Satın almak için tekrar tıkla" pill
+                    // Subtle floating confirm or Prestige quest toast pill
                     Positioned(
-                      left: 0,
-                      right: 0,
+                      left: 16,
+                      right: 16,
                       bottom: 16,
                       child: IgnorePointer(
                         child: Center(
                           child: AnimatedSlide(
                             duration: const Duration(milliseconds: 200),
                             curve: Curves.easeOutCubic,
-                            offset: _pendingKey != null
+                            offset: (_pendingKey != null || _prestigeHint != null)
                                 ? Offset.zero
                                 : const Offset(0, 0.8),
                             child: AnimatedOpacity(
                               duration: const Duration(milliseconds: 180),
-                              opacity: _pendingKey != null ? 1.0 : 0.0,
+                              opacity: (_pendingKey != null || _prestigeHint != null)
+                                  ? 1.0
+                                  : 0.0,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 16,
@@ -671,7 +731,8 @@ class _ShopScreenState extends State<ShopScreen>
                                   ],
                                 ),
                                 child: Text(
-                                  'Satın almak için tekrar tıkla',
+                                  _prestigeHint ?? 'Satın almak için tekrar tıkla',
+                                  textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: t.gold,
                                     fontSize: 12.5,
@@ -729,7 +790,8 @@ class _ShopScreenState extends State<ShopScreen>
             title: pal.name,
             subtitle: pal.subtitle,
             cost: pal.cost,
-            isLuxury: pal.cost >= 800,
+            prestigeQuest: pal.prestigeQuest,
+            isLuxury: pal.cost >= 800 || pal.prestigeQuest != null,
             unlocked: unlocked,
             selected: selected,
             confirming: _pendingKey == 'theme_$i',
@@ -748,7 +810,8 @@ class _ShopScreenState extends State<ShopScreen>
             title: s.name,
             subtitle: s.desc,
             cost: s.cost,
-            isLuxury: s.cost >= 750,
+            prestigeQuest: s.prestigeQuest,
+            isLuxury: s.cost >= 750 || s.prestigeQuest != null,
             unlocked: _isDev || p.unlockedSkins.contains(i),
             selected: p.selectedSkinIdx == i,
             confirming: _pendingKey == 'skin_$i',
@@ -767,7 +830,8 @@ class _ShopScreenState extends State<ShopScreen>
             title: tr.name,
             subtitle: tr.desc,
             cost: tr.cost,
-            isLuxury: tr.cost >= 720,
+            prestigeQuest: tr.prestigeQuest,
+            isLuxury: tr.cost >= 720 || tr.prestigeQuest != null,
             unlocked: _isDev || p.unlockedTrails.contains(i),
             selected: p.selectedTrailIdx == i,
             confirming: _pendingKey == 'trail_$i',
@@ -786,7 +850,8 @@ class _ShopScreenState extends State<ShopScreen>
             title: ns.name,
             subtitle: ns.desc,
             cost: ns.cost,
-            isLuxury: ns.cost >= 800,
+            prestigeQuest: ns.prestigeQuest,
+            isLuxury: ns.cost >= 800 || ns.prestigeQuest != null,
             unlocked: _isDev || p.unlockedNodes.contains(i),
             selected: p.selectedNodeIdx == i,
             confirming: _pendingKey == 'node_$i',
@@ -805,7 +870,8 @@ class _ShopScreenState extends State<ShopScreen>
             title: imp.name,
             subtitle: imp.desc,
             cost: imp.cost,
-            isLuxury: imp.cost >= 750,
+            prestigeQuest: imp.prestigeQuest,
+            isLuxury: imp.cost >= 750 || imp.prestigeQuest != null,
             unlocked: _isDev || p.unlockedImpacts.contains(i),
             selected: p.selectedImpactIdx == i,
             confirming: _pendingKey == 'impact_$i',
@@ -827,6 +893,7 @@ class _ShopScreenState extends State<ShopScreen>
     required String title,
     required String subtitle,
     required int cost,
+    String? prestigeQuest,
     required bool isLuxury,
     required bool unlocked,
     required bool selected,
@@ -834,7 +901,8 @@ class _ShopScreenState extends State<ShopScreen>
     required Widget preview,
     required VoidCallback onTap,
   }) {
-    final canAfford = widget.engine.totalShards >= cost;
+    final isPrestige = prestigeQuest != null;
+    final canAfford = !isPrestige && widget.engine.totalShards >= cost;
     return _ShopCardTap(
       onTap: onTap,
       child: AnimatedContainer(
@@ -848,10 +916,12 @@ class _ShopScreenState extends State<ShopScreen>
                 ? t.gold
                 : (selected
                     ? t.ink
-                    : (isLuxury
-                        ? t.gold.withValues(alpha: 0.36)
-                        : t.ink.withValues(alpha: 0.08))),
-            width: confirming || selected ? 1.6 : 1.0,
+                    : (isPrestige
+                        ? t.gold.withValues(alpha: 0.65)
+                        : (isLuxury
+                            ? t.gold.withValues(alpha: 0.36)
+                            : t.ink.withValues(alpha: 0.08)))),
+            width: confirming || selected || isPrestige ? 1.6 : 1.0,
           ),
           boxShadow: [
             BoxShadow(
@@ -865,14 +935,38 @@ class _ShopScreenState extends State<ShopScreen>
         ),
         child: Stack(
           children: [
+            if (isPrestige)
+              Positioned(
+                top: 0,
+                left: 0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: t.gold.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: t.gold.withValues(alpha: 0.45)),
+                  ),
+                  child: Text(
+                    'PRESTİJ',
+                    style: TextStyle(
+                      color: t.gold,
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+              ),
             if (isLuxury)
               Positioned(
                 top: 0,
                 right: 0,
                 child: Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 13,
-                  color: t.gold.withValues(alpha: 0.78),
+                  isPrestige
+                      ? Icons.workspace_premium_rounded
+                      : Icons.auto_awesome_rounded,
+                  size: isPrestige ? 15 : 13,
+                  color: t.gold.withValues(alpha: isPrestige ? 0.95 : 0.78),
                 ),
               ),
             Column(
@@ -910,6 +1004,7 @@ class _ShopScreenState extends State<ShopScreen>
                   duration: const Duration(milliseconds: 160),
                   height: 31,
                   width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: confirming
@@ -918,9 +1013,11 @@ class _ShopScreenState extends State<ShopScreen>
                             ? t.nodeBody
                             : (unlocked
                                 ? t.ink.withValues(alpha: 0.06)
-                                : (canAfford
-                                    ? t.gold.withValues(alpha: 0.17)
-                                    : t.ink.withValues(alpha: 0.04)))),
+                                : (isPrestige
+                                    ? t.gold.withValues(alpha: 0.13)
+                                    : (canAfford
+                                        ? t.gold.withValues(alpha: 0.17)
+                                        : t.ink.withValues(alpha: 0.04))))),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
@@ -928,7 +1025,11 @@ class _ShopScreenState extends State<ShopScreen>
                         ? 'Tekrar tıkla'
                         : (selected
                             ? 'Seçili'
-                            : (unlocked ? 'Kullan' : '$cost ♦')),
+                            : (unlocked
+                                ? 'Kullan'
+                                : (isPrestige ? prestigeQuest : '$cost ♦'))),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: confirming
                           ? Colors.white
@@ -936,10 +1037,10 @@ class _ShopScreenState extends State<ShopScreen>
                               ? const Color(0xFFF7F5F0)
                               : (unlocked
                                   ? t.ink.withValues(alpha: 0.78)
-                                  : (canAfford
+                                  : (isPrestige || canAfford
                                       ? t.gold
                                       : t.ink.withValues(alpha: 0.4)))),
-                      fontSize: 12,
+                      fontSize: isPrestige && !unlocked ? 10.2 : 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

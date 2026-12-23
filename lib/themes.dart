@@ -19,6 +19,7 @@ class GameTheme {
   final Color gold;
   final int cost;
   final ThemeAtmosphere atmosphere;
+  final String? prestigeQuest;
 
   const GameTheme({
     required this.id,
@@ -37,6 +38,7 @@ class GameTheme {
     required this.gold,
     required this.cost,
     this.atmosphere = ThemeAtmosphere.studio,
+    this.prestigeQuest,
   });
 
   /// Returns either the light or dark tactile edition of this palette for free.
@@ -160,6 +162,19 @@ class GameTheme {
           danger: const Color(0xFFFF4444),
           gold: const Color(0xFFFFDC73),
         );
+      case 'sovereign_eclipse':
+        return _dark(
+          bgTop: const Color(0xFF0A0814),
+          bgBottom: const Color(0xFF1A122C),
+          ink: const Color(0xFFFBF6EA),
+          surface: const Color(0xFF19132B),
+          nodeBody: const Color(0xFF07050E),
+          accent: const Color(0xFFEBC86D),
+          primary: const Color(0xFFFFC145),
+          secondary: const Color(0xFFC084FC),
+          danger: const Color(0xFFFF3B5C),
+          gold: const Color(0xFFFFDA6B),
+        );
       default: // cosmic_prism
         return _dark(
           bgTop: const Color(0xFF0D1021),
@@ -205,6 +220,7 @@ class GameTheme {
       gold: gold,
       cost: cost,
       atmosphere: atmosphere,
+      prestigeQuest: prestigeQuest,
     );
   }
 }
@@ -389,5 +405,24 @@ const List<GameTheme> gameThemes = [
     gold: Color(0xFFE5AE2B),
     cost: 2500,
     atmosphere: ThemeAtmosphere.prism,
+  ),
+  GameTheme(
+    id: 'sovereign_eclipse',
+    name: 'Yıldız İmparatoru',
+    subtitle: 'Prestij · Altın & ametist',
+    isLight: true,
+    bgTop: Color(0xFFFAF6EE),
+    bgBottom: Color(0xFFE7DFEE),
+    ink: Color(0xFF1A1328),
+    surface: Color(0xFFFFFCF6),
+    nodeBody: Color(0xFF130D20),
+    accent: Color(0xFFD9A436),
+    primary: Color(0xFF8B3DFF),
+    secondary: Color(0xFFD9A436),
+    danger: Color(0xFFE62E52),
+    gold: Color(0xFFE5AE24),
+    cost: 0,
+    atmosphere: ThemeAtmosphere.royalGold,
+    prestigeQuest: '20.000 Puan',
   ),
 ];

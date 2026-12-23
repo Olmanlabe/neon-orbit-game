@@ -6,7 +6,7 @@ import 'themes.dart';
 
 enum GameState { menu, playing, gameOver }
 
-enum GameMode { classic, daily, sprint, zen }
+enum GameMode { classic, daily, sprint, zen, hardcore }
 
 enum DailyRule { diamondRain, fastOrbits, laserStorm, lowGravity }
 
@@ -351,6 +351,7 @@ class GameEngine {
   int bestScore = 0;
   int dailyBest = 0;
   int sprintBest = 0;
+  int hardcoreBest = 0;
   double bestHeight = 0.0;
   bool passedRecordLine = false;
   double recordBannerTimer = 0.0;
@@ -358,6 +359,9 @@ class GameEngine {
   double flowIntensity = 0.0;
   double tideDangerIntensity = 0.0;
   int runShards = 0;
+  int runSlingshots = 0;
+  int runWallBounces = 0;
+  int runShieldsSmashed = 0;
   int totalShards = 0;
   double sprintTimeLeft = sprintDuration;
 
@@ -374,6 +378,19 @@ class GameEngine {
   int lastRunBest = 0;
   bool lastRunIsNewBest = false;
   GameMode lastRunMode = GameMode.classic;
+  String lastRunTitle = 'Yörünge Kâşifi';
+
+  String get currentRunTitle {
+    if (runSlingshots >= 2) return 'Yerçekimi Bükücü';
+    if (runShieldsSmashed >= 2) return 'Lazer Avcısı';
+    if (maxCombo >= 10) return 'Kombo Makinesi';
+    if (runWallBounces >= 3) return 'Duvar Sihirbazı';
+    if (mode == GameMode.hardcore && score >= 800) return 'Usta Tırmanıcı';
+    if (mode == GameMode.sprint && score >= 400) return 'Hız Şeytanı';
+    if (isNewBest && score > 0) return 'Rekor Kıran';
+    if (score >= 1500) return 'Gökyüzü Yolcusu';
+    return 'Yörünge Kâşifi';
+  }
   bool sensitiveAim = false;
   int _lastSprintTickSec = 11;
   VoidCallback? onHudChanged;
@@ -562,6 +579,8 @@ class GameEngine {
         return dailyBest;
       case GameMode.sprint:
         return sprintBest;
+      case GameMode.hardcore:
+        return hardcoreBest;
       case GameMode.classic:
       case GameMode.zen:
         return bestScore;
@@ -677,6 +696,9 @@ class GameEngine {
     state = toMenu ? GameState.menu : GameState.playing;
     score = 0;
     runShards = 0;
+    runSlingshots = 0;
+    runWallBounces = 0;
+    runShieldsSmashed = 0;
     combo = 0;
     maxCombo = 0;
     comboTimeLeft = 0.0;
@@ -901,6 +923,7 @@ class GameEngine {
   bool canRevive() =>
       mode != GameMode.sprint &&
       mode != GameMode.zen &&
+      mode != GameMode.hardcore &&
       !usedRevive &&
       (devMode || totalShards >= reviveCost) &&
       state == GameState.gameOver;
@@ -1011,14 +1034,17 @@ class GameEngine {
       type = NodeType.gravity;
     }
 
+    final isHardcore = mode == GameMode.hardcore;
     double capR = (45.0 - difficulty * 11.0).clamp(32.0, 46.0);
     if (type == NodeType.boss) capR = 52.0;
     if (type == NodeType.treasure || type == NodeType.boost) capR = 49.0;
+    if (isHardcore) capR = (capR * 0.86).clamp(28.0, 44.0);
     final perfR = capR * 0.40;
     final orbR = capR * 0.82;
     double orbSpd = 2.9 + difficulty * 1.85;
     if (type == NodeType.reverse) orbSpd *= 1.18;
     if (dRule == DailyRule.fastOrbits) orbSpd *= 1.35;
+    if (isHardcore) orbSpd *= 1.25;
 
     double moveAmp = 0;
     double moveSpd = 0;
@@ -1045,27 +1071,31 @@ class GameEngine {
     double shieldSweep = 0.85;
     double shieldRot = 0.0;
     if (!isZen && type != NodeType.treasure && type != NodeType.boost) {
-      final laserChance = dRule == DailyRule.laserStorm
-          ? (0.48 + difficulty * 0.40)
-          : (0.26 + difficulty * 0.45);
+      final laserChance = isHardcore
+          ? (0.45 + difficulty * 0.42)
+          : (dRule == DailyRule.laserStorm
+              ? (0.48 + difficulty * 0.40)
+              : (0.26 + difficulty * 0.45));
       if (type == NodeType.boss) {
         final startA = _rng.nextDouble() * 2 * pi;
         shields.add(startA);
         shields.add((startA + pi) % (2 * pi));
         shieldSweep = 0.95;
-        shieldRot = 1.9 * (_rng.nextBool() ? 1.0 : -1.0);
-      } else if (idx >= 6 &&
+        shieldRot = (isHardcore ? 2.45 : 1.9) * (_rng.nextBool() ? 1.0 : -1.0);
+      } else if (idx >= (isHardcore ? 3 : 6) &&
           idx % 10 != 0 &&
           _rng.nextDouble() < laserChance) {
         final startA = _rng.nextDouble() * 2 * pi;
         shields.add(startA);
-        if (idx >= 18 && _rng.nextDouble() < (0.22 + difficulty * 0.35)) {
+        if (idx >= (isHardcore ? 12 : 18) &&
+            _rng.nextDouble() < (0.22 + difficulty * 0.35)) {
           shields.add((startA + pi) % (2 * pi));
           shieldSweep = 0.72 + difficulty * 0.2;
         } else {
           shieldSweep = 0.85 + difficulty * 0.35;
         }
         shieldRot = (1.1 + _rng.nextDouble() * (1.4 + difficulty * 1.3)) *
+            (isHardcore ? 1.32 : 1.0) *
             (_rng.nextBool() ? 1.0 : -1.0);
       }
     }
@@ -1500,11 +1530,15 @@ class GameEngine {
       ));
     }
 
-    // Rising Plasma Tide (only in Classic & Daily modes, never in Tutorial)
-    final hasTide =
-        !isTutorial && (mode == GameMode.classic || mode == GameMode.daily);
+    // Rising Plasma Tide (Classic, Daily & Hardcore modes, never in Tutorial)
+    final hasTide = !isTutorial &&
+        (mode == GameMode.classic ||
+            mode == GameMode.daily ||
+            mode == GameMode.hardcore);
     if (hasTide) {
-      final tideSpeed = 16.0 + (score / 120.0).clamp(0.0, 42.0);
+      final baseTideSpeed = 16.0 + (score / 120.0).clamp(0.0, 42.0);
+      final tideSpeed =
+          mode == GameMode.hardcore ? baseTideSpeed * 1.22 : baseTideSpeed;
       tideY += tideSpeed * dt;
       final minTideY = camY - logicalHeight * 0.32;
       if (tideY < minTideY) tideY = minTideY;
@@ -1623,6 +1657,7 @@ class GameEngine {
         orbX = wallMargin + orbRadius;
         orbVx = orbVx.abs() * 0.94;
         bouncedThisFlight = true;
+        runWallBounces += 1;
         NativeBridge.playSound('land');
         NativeBridge.hapticLight();
         _spawnBurst(orbX, orbY, theme.secondary, 8, speed: 120);
@@ -1630,6 +1665,7 @@ class GameEngine {
         orbX = logicalWidth - wallMargin - orbRadius;
         orbVx = -orbVx.abs() * 0.94;
         bouncedThisFlight = true;
+        runWallBounces += 1;
         NativeBridge.playSound('land');
         NativeBridge.hapticLight();
         _spawnBurst(orbX, orbY, theme.secondary, 8, speed: 120);
@@ -1778,12 +1814,17 @@ class GameEngine {
           final dy = orbY - sh.y;
           if (dx * dx + dy * dy <= 24.0 * 24.0) {
             sh.collected = true;
-            final shardGain = activeDailyRule == DailyRule.diamondRain ? 2 : 1;
+            final shardGain = (activeDailyRule == DailyRule.diamondRain ||
+                    mode == GameMode.hardcore)
+                ? 2
+                : 1;
             runShards += shardGain;
             if (!devMode) totalShards += shardGain;
-            final pts = isFever ? 30 : 15;
+            final pts =
+                (isFever ? 30 : 15) * (mode == GameMode.hardcore ? 2 : 1);
             score += pts;
             _checkBestScore();
+            _checkPrestigeUnlocks(theme);
             _progressMission(MissionKind.collectShards, shardGain, theme);
             _progressMission(MissionKind.reachScore, score, theme,
                 absolute: true);
@@ -1831,14 +1872,16 @@ class GameEngine {
             if (hitShield) {
               if (isFever || invulnTimeLeft > 0) {
                 node.smashed = true;
-                const smashPts = 50;
+                final smashPts = mode == GameMode.hardcore ? 100 : 50;
                 score += smashPts;
                 if (activeDailyRule == DailyRule.laserStorm) {
                   runShards += 2;
                   if (!devMode) totalShards += 2;
                 }
                 _checkBestScore();
+                runShieldsSmashed += 1;
                 if (!devMode) profile.totalShieldsSmashed += 1;
+                _checkPrestigeUnlocks(theme);
                 _progressMission(MissionKind.smashShield, 1, theme);
                 shakeIntensity = 9.0;
                 NativeBridge.playSound('smash');
@@ -2038,7 +2081,7 @@ class GameEngine {
       _progressMission(MissionKind.wallBounceLand, 1, theme);
     }
 
-    final mult = isFever ? 2 : 1;
+    final mult = (isFever ? 2 : 1) * (mode == GameMode.hardcore ? 2 : 1);
 
     if (!wasVisited) {
       if (comboTimeLeft > 0) {
@@ -2232,9 +2275,10 @@ class GameEngine {
       if (!devMode && combo > profile.allTimeMaxCombo) {
         profile.allTimeMaxCombo = combo;
       }
+      final trickShards = mode == GameMode.hardcore ? 4 : 2;
       if (!devMode && mode != GameMode.zen) {
-        totalShards += 2;
-        runShards += 2;
+        totalShards += trickShards;
+        runShards += trickShards;
       }
       hitStopLeft = 0.052; // Crisp cinematic micro hit-stop
       camZoom = 1.032;
@@ -2242,8 +2286,8 @@ class GameEngine {
       NativeBridge.playSound('unlock');
       NativeBridge.hapticMedium();
       final label = (skipped && bouncedThisFlight)
-          ? 'EFSANE ATIŞ! +2 ♦'
-          : (skipped ? 'ÇİFT ATLAYIŞ! +2 ♦' : 'SEKME USTASI! +2 ♦');
+          ? 'EFSANE ATIŞ! +$trickShards ♦'
+          : (skipped ? 'ÇİFT ATLAYIŞ! +$trickShards ♦' : 'SEKME USTASI! +$trickShards ♦');
       floatingTexts.add(FloatingText(
         text: label,
         x: logicalWidth / 2,
@@ -2263,13 +2307,16 @@ class GameEngine {
       final slingPts = 80 * mult;
       score += slingPts;
       combo += 1;
+      runSlingshots += 1;
+      if (!devMode) profile.totalSlingshots += 1;
       if (combo > maxCombo) maxCombo = combo;
       if (!devMode && combo > profile.allTimeMaxCombo) {
         profile.allTimeMaxCombo = combo;
       }
+      final slingShards = mode == GameMode.hardcore ? 6 : 3;
       if (!devMode && mode != GameMode.zen) {
-        totalShards += 3;
-        runShards += 3;
+        totalShards += slingShards;
+        runShards += slingShards;
       }
       hitStopLeft = max(hitStopLeft, 0.055);
       camZoom = 1.04;
@@ -2278,7 +2325,7 @@ class GameEngine {
       NativeBridge.playSound('unlock');
       NativeBridge.hapticMedium();
       floatingTexts.add(FloatingText(
-        text: 'YERÇEKİMİ SAPANI! +3 ♦',
+        text: 'YERÇEKİMİ SAPANI! +$slingShards ♦',
         x: logicalWidth / 2,
         y: node.y + 94,
         color: theme.gold,
@@ -2374,6 +2421,7 @@ class GameEngine {
     _checkBestScore();
     _progressMission(MissionKind.reachScore, score, theme, absolute: true);
     _checkBadges(theme);
+    _checkPrestigeUnlocks(theme);
     onHudChanged?.call();
   }
 
@@ -2493,6 +2541,11 @@ class GameEngine {
         sprintBest = score;
         isNewBest = true;
       }
+    } else if (mode == GameMode.hardcore) {
+      if (score > hardcoreBest) {
+        hardcoreBest = score;
+        isNewBest = true;
+      }
     } else if (mode == GameMode.classic) {
       if (score > bestScore) {
         bestScore = score;
@@ -2501,6 +2554,59 @@ class GameEngine {
           bestHeight = orbY;
         }
       }
+    }
+  }
+
+  void _checkPrestigeUnlocks(GameTheme theme) {
+    if (devMode || isTutorial || mode == GameMode.zen) return;
+
+    void celebrate(String itemName) {
+      NativeBridge.playSound('mission');
+      NativeBridge.hapticHeavy();
+      onBannerNotification?.call('PRESTİJ AÇILDI', itemName, 0);
+      floatingTexts.add(FloatingText(
+        text: 'PRESTİJ: $itemName!',
+        x: logicalWidth / 2,
+        y: orbY + 86,
+        color: theme.gold,
+        fontSize: 18,
+        maxLife: 1.5,
+      ));
+    }
+
+    final prestigeThemeIdx = gameThemes.length - 1;
+    if (max(score, bestScore) >= 20000 &&
+        !profile.unlockedThemes.contains(prestigeThemeIdx)) {
+      profile.saveUnlockTheme(prestigeThemeIdx);
+      celebrate('Yıldız İmparatoru Teması');
+    }
+
+    final prestigeSkinIdx = orbSkins.length - 1;
+    if (profile.totalSlingshots >= 15 &&
+        !profile.unlockedSkins.contains(prestigeSkinIdx)) {
+      profile.saveUnlockSkin(prestigeSkinIdx);
+      celebrate('Karadelik Küresi');
+    }
+
+    final prestigeTrailIdx = trailStyles.length - 1;
+    if (max(combo, profile.allTimeMaxCombo) >= 18 &&
+        !profile.unlockedTrails.contains(prestigeTrailIdx)) {
+      profile.saveUnlockTrail(prestigeTrailIdx);
+      celebrate('Süpernova İzi');
+    }
+
+    final prestigeNodeIdx = nodeStyles.length - 1;
+    if (profile.totalShieldsSmashed >= 40 &&
+        !profile.unlockedNodes.contains(prestigeNodeIdx)) {
+      profile.saveUnlockNode(prestigeNodeIdx);
+      celebrate('Göksel Mühür Yörüngesi');
+    }
+
+    final prestigeImpactIdx = impactStyles.length - 1;
+    if ((hardcoreBest >= 5000 || (mode == GameMode.hardcore && score >= 5000)) &&
+        !profile.unlockedImpacts.contains(prestigeImpactIdx)) {
+      profile.saveUnlockImpact(prestigeImpactIdx);
+      celebrate('Kıyamet Halkası Efekti');
     }
   }
 
@@ -2576,6 +2682,7 @@ class GameEngine {
       NativeBridge.setInt('best_score', bestScore);
       NativeBridge.setInt('daily_best_$todayDateKey', dailyBest);
       NativeBridge.setInt('sprint_best', sprintBest);
+      NativeBridge.setInt('hardcore_best', hardcoreBest);
       NativeBridge.setInt('best_height', bestHeight.round());
       NativeBridge.setInt('total_shards', totalShards);
     }
@@ -2597,6 +2704,7 @@ class GameEngine {
       NativeBridge.setInt('best_score', bestScore);
       NativeBridge.setInt('daily_best_$todayDateKey', dailyBest);
       NativeBridge.setInt('sprint_best', sprintBest);
+      NativeBridge.setInt('hardcore_best', hardcoreBest);
       NativeBridge.setInt('best_height', bestHeight.round());
       NativeBridge.setInt('total_shards', totalShards);
     }
@@ -2612,12 +2720,14 @@ class GameEngine {
     lastRunBest = activeModeBest;
     lastRunIsNewBest = isNewBest;
     lastRunMode = mode;
+    lastRunTitle = currentRunTitle;
     if (!devMode) {
       NativeBridge.setInt('last_run_score', lastRunScore);
       NativeBridge.setInt('last_run_combo', lastRunMaxCombo);
       NativeBridge.setInt('last_run_best', lastRunBest);
       NativeBridge.setBool('last_run_new_best', lastRunIsNewBest);
       NativeBridge.setInt('last_run_mode', lastRunMode.index);
+      NativeBridge.setString('last_run_title', lastRunTitle);
     }
   }
 

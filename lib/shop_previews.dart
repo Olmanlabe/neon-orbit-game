@@ -661,6 +661,75 @@ class _CosmeticPreviewPainter extends CustomPainter {
           Paint()..color = Colors.white,
         );
         break;
+
+      case OrbSkinType.blackHole:
+        // Gargantua-inspired tilted golden accretion disk + pitch-black singularity
+        canvas.drawCircle(
+          center,
+          r * 1.95,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [
+                const Color(0xFF8B5CF6).withValues(alpha: 0.42),
+                Colors.transparent,
+              ],
+            ).createShader(Rect.fromCircle(center: center, radius: r * 1.95)),
+        );
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(-0.34 + sin(ang) * 0.08);
+        canvas.drawArc(
+          Rect.fromCenter(center: Offset.zero, width: r * 3.4, height: r * 1.15),
+          pi,
+          pi,
+          false,
+          Paint()
+            ..color = const Color(0xFFF59E0B)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.6,
+        );
+        canvas.restore();
+        canvas.drawCircle(center, r * 0.92, Paint()..color = const Color(0xFF05040A));
+        canvas.drawCircle(
+          center,
+          r * (0.96 + 0.04 * pulse),
+          Paint()
+            ..color = theme.gold
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.9,
+        );
+        canvas.drawCircle(
+          center,
+          r * 0.84,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.9,
+        );
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(-0.34 + sin(ang) * 0.08);
+        canvas.drawArc(
+          Rect.fromCenter(center: Offset.zero, width: r * 3.4, height: r * 1.15),
+          0,
+          pi,
+          false,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.94)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.1
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.restore();
+        for (int i = 0; i < 3; i++) {
+          final a = ang * 1.8 + i * (2 * pi / 3);
+          canvas.drawCircle(
+            Offset(sx + cos(a) * r * 1.48, sy + sin(a) * r * 1.48),
+            1.7,
+            Paint()..color = i == 0 ? Colors.white : theme.gold,
+          );
+        }
+        break;
     }
   }
 
@@ -860,6 +929,49 @@ class _CosmeticPreviewPainter extends CustomPainter {
               Offset(p1.dx, p1.dy - wv * 1.4),
               1.9,
               Paint()..color = Colors.white,
+            );
+          }
+          break;
+
+        case TrailStyleType.supernova:
+          final wv = sin(i * 0.95 + ang * 3.6) * 4.6 * f;
+          canvas.drawLine(
+            p0,
+            p1,
+            Paint()
+              ..color = const Color(0xFF8B5CF6).withValues(alpha: 0.36 * f)
+              ..strokeWidth = w * 1.95
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            Offset(p0.dx, p0.dy + wv),
+            Offset(p1.dx, p1.dy - wv),
+            Paint()
+              ..color = theme.gold.withValues(alpha: 0.92 * f)
+              ..strokeWidth = w * 0.62
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            Offset(p0.dx, p0.dy - wv * 0.7),
+            Offset(p1.dx, p1.dy + wv * 0.7),
+            Paint()
+              ..color = const Color(0xFFF43F5E).withValues(alpha: 0.68 * f)
+              ..strokeWidth = w * 0.36
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            p0,
+            p1,
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.96 * f)
+              ..strokeWidth = w * 0.34
+              ..strokeCap = StrokeCap.round,
+          );
+          if (i % 3 == 0) {
+            canvas.drawCircle(
+              Offset(p1.dx, p1.dy - wv * 1.45),
+              2.2,
+              Paint()..color = theme.gold,
             );
           }
           break;
@@ -1079,6 +1191,50 @@ class _CosmeticPreviewPainter extends CustomPainter {
           Paint()..color = theme.gold,
         );
         break;
+
+      case NodeStyleType.celestialSeal:
+        // Counter-rotating double octagram sacred seal + 8 compass needles
+        canvas.drawPath(
+          _poly(sx, sy, r * 0.86, 4, ang * 0.6),
+          Paint()
+            ..color = theme.gold.withValues(alpha: 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.35,
+        );
+        canvas.drawPath(
+          _poly(sx, sy, r * 0.86, 4, ang * 0.6 + pi / 4),
+          Paint()
+            ..color = theme.gold.withValues(alpha: 0.55)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.15,
+        );
+        canvas.drawPath(
+          _poly(sx, sy, r * 0.60, 8, -ang * 0.9),
+          Paint()
+            ..color = theme.primary.withValues(alpha: 0.72)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.1,
+        );
+        for (int i = 0; i < 8; i++) {
+          final a = ang * 0.6 + i * (pi / 4);
+          final outer = i.isEven ? 0.96 : 0.76;
+          canvas.drawLine(
+            Offset(sx + cos(a) * r * 0.45, sy + sin(a) * r * 0.45),
+            Offset(sx + cos(a) * r * outer, sy + sin(a) * r * outer),
+            Paint()
+              ..color = i.isEven ? theme.gold : Colors.white.withValues(alpha: 0.85)
+              ..strokeWidth = i.isEven ? 1.5 : 1.0
+              ..strokeCap = StrokeCap.round,
+          );
+          if (i.isEven) {
+            canvas.drawCircle(
+              Offset(sx + cos(a) * r * 0.92, sy + sin(a) * r * 0.92),
+              2.2,
+              Paint()..color = theme.gold,
+            );
+          }
+        }
+        break;
     }
     canvas.drawCircle(center, 3.6, Paint()..color = theme.gold);
     canvas.drawCircle(center, 1.6, Paint()..color = Colors.white);
@@ -1201,6 +1357,55 @@ class _CosmeticPreviewPainter extends CustomPainter {
               ..strokeWidth = i.isEven ? 1.8 : 1.1
               ..strokeCap = StrokeCap.round,
           );
+        }
+        break;
+
+      case ImpactStyleType.eclipseBurst:
+        canvas.drawCircle(
+          center,
+          r * 0.92,
+          Paint()
+            ..color = const Color(0xFF8B5CF6).withValues(alpha: alpha * 0.38)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 5.2,
+        );
+        canvas.drawCircle(
+          center,
+          r * 0.88,
+          Paint()
+            ..color = theme.gold.withValues(alpha: alpha)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2,
+        );
+        canvas.drawCircle(
+          center,
+          r * 0.58,
+          Paint()
+            ..color = const Color(0xFFF43F5E).withValues(alpha: alpha * 0.9)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
+        for (int i = 0; i < 12; i++) {
+          final a = i * (2 * pi / 12) + pLoop * 1.0;
+          final inner = i.isEven ? 0.50 : 0.68;
+          final outer = i.isEven ? 1.16 : 0.98;
+          final p1 = Offset(sx + cos(a) * r * outer, sy + sin(a) * r * outer);
+          canvas.drawLine(
+            Offset(sx + cos(a) * r * inner, sy + sin(a) * r * inner),
+            p1,
+            Paint()
+              ..color = (i.isEven ? theme.gold : Colors.white)
+                  .withValues(alpha: alpha)
+              ..strokeWidth = i.isEven ? 2.0 : 1.2
+              ..strokeCap = StrokeCap.round,
+          );
+          if (i.isEven) {
+            canvas.drawCircle(
+              p1,
+              2.0,
+              Paint()..color = Colors.white.withValues(alpha: alpha),
+            );
+          }
         }
         break;
     }

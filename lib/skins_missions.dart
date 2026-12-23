@@ -9,6 +9,7 @@ enum OrbSkinType {
   hexagon,
   atomic,
   solarCrown,
+  blackHole,
 }
 
 enum TrailStyleType {
@@ -20,6 +21,7 @@ enum TrailStyleType {
   flame,
   helix,
   prismRibbon,
+  supernova,
 }
 
 enum NodeStyleType {
@@ -29,6 +31,7 @@ enum NodeStyleType {
   clockGear,
   mandala,
   astrolabe,
+  celestialSeal,
 }
 
 enum ImpactStyleType {
@@ -37,6 +40,7 @@ enum ImpactStyleType {
   starburst,
   doubleResonance,
   supernovaRays,
+  eclipseBurst,
 }
 
 class OrbSkin {
@@ -44,12 +48,14 @@ class OrbSkin {
   final String name;
   final String desc;
   final int cost;
+  final String? prestigeQuest;
 
   const OrbSkin({
     required this.type,
     required this.name,
     required this.desc,
     required this.cost,
+    this.prestigeQuest,
   });
 }
 
@@ -58,12 +64,14 @@ class TrailStyle {
   final String name;
   final String desc;
   final int cost;
+  final String? prestigeQuest;
 
   const TrailStyle({
     required this.type,
     required this.name,
     required this.desc,
     required this.cost,
+    this.prestigeQuest,
   });
 }
 
@@ -72,12 +80,14 @@ class NodeStyle {
   final String name;
   final String desc;
   final int cost;
+  final String? prestigeQuest;
 
   const NodeStyle({
     required this.type,
     required this.name,
     required this.desc,
     required this.cost,
+    this.prestigeQuest,
   });
 }
 
@@ -86,12 +96,14 @@ class ImpactStyle {
   final String name;
   final String desc;
   final int cost;
+  final String? prestigeQuest;
 
   const ImpactStyle({
     required this.type,
     required this.name,
     required this.desc,
     required this.cost,
+    this.prestigeQuest,
   });
 }
 
@@ -104,6 +116,13 @@ const List<OrbSkin> orbSkins = [
   OrbSkin(type: OrbSkinType.hexagon, name: 'Altıgen Çekirdek', desc: 'Dönen geometrik mühür', cost: 600),
   OrbSkin(type: OrbSkinType.atomic, name: 'Atomik Çekirdek', desc: 'Çift elektron yörüngeli', cost: 850),
   OrbSkin(type: OrbSkinType.solarCrown, name: 'Güneş Tacı', desc: '12 ışınlı kraliyet çekirdeği', cost: 1200),
+  OrbSkin(
+    type: OrbSkinType.blackHole,
+    name: 'Karadelik',
+    desc: 'Olay ufku & altın yığılma diski',
+    cost: 0,
+    prestigeQuest: '15 Yerçekimi Sapanı',
+  ),
 ];
 
 const List<TrailStyle> trailStyles = [
@@ -115,6 +134,13 @@ const List<TrailStyle> trailStyles = [
   TrailStyle(type: TrailStyleType.flame, name: 'Plazma Alevi', desc: 'Titreşen kor alevi izi', cost: 720),
   TrailStyle(type: TrailStyleType.helix, name: 'Çift Sarmal', desc: 'Birbirine dolanan DNA izi', cost: 980),
   TrailStyle(type: TrailStyleType.prismRibbon, name: 'Prizma Şeridi', desc: 'Çok katmanlı efsanevi iz', cost: 1350),
+  TrailStyle(
+    type: TrailStyleType.supernova,
+    name: 'Süpernova',
+    desc: 'Yıldız patlaması & kozmik şok',
+    cost: 0,
+    prestigeQuest: 'x18 Kombo Yap',
+  ),
 ];
 
 const List<NodeStyle> nodeStyles = [
@@ -124,6 +150,13 @@ const List<NodeStyle> nodeStyles = [
   NodeStyle(type: NodeStyleType.clockGear, name: 'Çark Mekanizması', desc: 'Dönen metalik dişli çark', cost: 600),
   NodeStyle(type: NodeStyleType.mandala, name: 'Lotus Mandalası', desc: 'İnce geometrik yaprak halkası', cost: 900),
   NodeStyle(type: NodeStyleType.astrolabe, name: 'Kozmik Usturlab', desc: 'Ters dönen çift usturlab', cost: 1300),
+  NodeStyle(
+    type: NodeStyleType.celestialSeal,
+    name: 'Göksel Mühür',
+    desc: 'Ters dönen kutsal sekizgen mühür',
+    cost: 0,
+    prestigeQuest: '40 Lazer Kalkanı Parçala',
+  ),
 ];
 
 const List<ImpactStyle> impactStyles = [
@@ -132,6 +165,13 @@ const List<ImpactStyle> impactStyles = [
   ImpactStyle(type: ImpactStyleType.starburst, name: 'Yıldız Patlaması', desc: '8 köşeli yıldız şoku', cost: 450),
   ImpactStyle(type: ImpactStyleType.doubleResonance, name: 'Çift Rezonans', desc: 'İç içe metalik şok halkaları', cost: 750),
   ImpactStyle(type: ImpactStyleType.supernovaRays, name: 'Süpernova Halesi', desc: 'Işınlı üçlü kraliyet şoku', cost: 1150),
+  ImpactStyle(
+    type: ImpactStyleType.eclipseBurst,
+    name: 'Kıyamet Halkası',
+    desc: 'Çift tutulma halkası & 12 mızrak',
+    cost: 0,
+    prestigeQuest: 'Usta Modda 5.000 Puan',
+  ),
 ];
 
 enum MissionKind {
@@ -259,8 +299,12 @@ const List<MasteryBadge> masteryBadges = [
 
 const Map<String, int> promoCodeRewards = {
   'ORBELISVIP': 25000,
+  'ORBELIS1000': 1000,
   'ORBELIS250': 250,
 };
+
+/// Secret one-time code that unlocks the entire 5-piece Prestige Mastery Set!
+const String kPrestigePromoCode = 'ORBELISPRESTIGE';
 
 class PersistentProfile {
   Set<int> unlockedThemes = {0};
@@ -280,8 +324,10 @@ class PersistentProfile {
   int totalLaunches = 0;
   int totalShieldsSmashed = 0;
   int totalCloseCalls = 0;
+  int totalSlingshots = 0;
   int allTimeMaxCombo = 0;
   List<int> topScores = [];
+  List<int> recentScores = [];
 
   int missionIndex = 0;
   int missionProgress = 0;
@@ -297,6 +343,7 @@ class PersistentProfile {
     totalLaunches = await NativeBridge.getInt('stat_launches');
     totalShieldsSmashed = await NativeBridge.getInt('stat_smashed');
     totalCloseCalls = await NativeBridge.getInt('stat_close');
+    totalSlingshots = await NativeBridge.getInt('stat_slingshots');
     allTimeMaxCombo = await NativeBridge.getInt('stat_max_combo');
     missionIndex = await NativeBridge.getInt('mission_idx');
     missionProgress = await NativeBridge.getInt('mission_prog');
@@ -324,6 +371,14 @@ class PersistentProfile {
 
     final topStr = await NativeBridge.getString('top_scores', defaultValue: '');
     topScores = topStr
+        .split(',')
+        .where((e) => e.isNotEmpty)
+        .map((e) => int.tryParse(e) ?? 0)
+        .toList();
+
+    final recStr =
+        await NativeBridge.getString('recent_scores', defaultValue: '');
+    recentScores = recStr
         .split(',')
         .where((e) => e.isNotEmpty)
         .map((e) => int.tryParse(e) ?? 0)
@@ -379,8 +434,10 @@ class PersistentProfile {
     await NativeBridge.setInt('stat_launches', totalLaunches);
     await NativeBridge.setInt('stat_smashed', totalShieldsSmashed);
     await NativeBridge.setInt('stat_close', totalCloseCalls);
+    await NativeBridge.setInt('stat_slingshots', totalSlingshots);
     await NativeBridge.setInt('stat_max_combo', allTimeMaxCombo);
     await NativeBridge.setString('top_scores', topScores.join(','));
+    await NativeBridge.setString('recent_scores', recentScores.join(','));
   }
 
   Future<void> saveMission() async {
@@ -390,6 +447,10 @@ class PersistentProfile {
 
   void recordScore(int score) {
     if (score <= 0) return;
+    recentScores.add(score);
+    if (recentScores.length > 10) {
+      recentScores = recentScores.sublist(recentScores.length - 10);
+    }
     topScores.add(score);
     topScores.sort((a, b) => b.compareTo(a));
     if (topScores.length > 5) {

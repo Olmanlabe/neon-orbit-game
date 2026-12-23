@@ -688,6 +688,59 @@ class GamePainter extends CustomPainter {
           );
         }
         break;
+      case ImpactStyleType.eclipseBurst:
+        // Outer eclipse halo
+        canvas.drawCircle(
+          center,
+          r * 1.04,
+          Paint()
+            ..color = const Color(0xFF8B5CF6).withValues(alpha: alpha * 0.28)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeW * 3.8,
+        );
+        // Primary golden eclipse ring
+        canvas.drawCircle(
+          center,
+          r,
+          Paint()
+            ..color = theme.gold.withValues(alpha: alpha * 0.95)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeW * 1.25,
+        );
+        // Counter-expanding crimson-gold inner ring
+        canvas.drawCircle(
+          center,
+          r * 0.64,
+          Paint()
+            ..color = const Color(0xFFF43F5E).withValues(alpha: alpha * 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeW * 0.9,
+        );
+        // 12 radial starlight spears
+        for (int i = 0; i < 12; i++) {
+          final a = i * (2 * pi / 12) + engine.time * 0.9;
+          final inner = i.isEven ? 0.50 : 0.68;
+          final outer = i.isEven ? 1.24 : 1.06;
+          final p0 = Offset(sx + cos(a) * r * inner, sy + sin(a) * r * inner);
+          final p1 = Offset(sx + cos(a) * r * outer, sy + sin(a) * r * outer);
+          canvas.drawLine(
+            p0,
+            p1,
+            Paint()
+              ..color = (i.isEven ? theme.gold : Colors.white)
+                  .withValues(alpha: alpha * 0.92)
+              ..strokeWidth = (i.isEven ? 2.2 : 1.3) * scale
+              ..strokeCap = StrokeCap.round,
+          );
+          if (i.isEven) {
+            canvas.drawCircle(
+              p1,
+              2.2 * scale,
+              Paint()..color = Colors.white.withValues(alpha: alpha * 0.9),
+            );
+          }
+        }
+        break;
       case ImpactStyleType.classicRing:
         canvas.drawCircle(center, r, p);
         break;
@@ -1161,6 +1214,53 @@ class GamePainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.2 * scale,
         );
+        break;
+      case NodeStyleType.celestialSeal:
+        final t1 = engine.time * 0.55;
+        final t2 = -engine.time * 0.85;
+        // Counter-rotating double octagram sacred seal
+        canvas.drawPath(
+          _polygonPath(sx, sy, discR * 0.86, 4, t1),
+          Paint()
+            ..color = theme.gold.withValues(alpha: 0.78)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.35 * scale,
+        );
+        canvas.drawPath(
+          _polygonPath(sx, sy, discR * 0.86, 4, t1 + pi / 4),
+          Paint()
+            ..color = theme.gold.withValues(alpha: 0.52)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.15 * scale,
+        );
+        canvas.drawPath(
+          _polygonPath(sx, sy, discR * 0.62, 8, t2),
+          Paint()
+            ..color = ringAccent.withValues(alpha: 0.65)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.1 * scale,
+        );
+        // 8 golden compass needles + 4 orbiting astral jewels
+        for (int i = 0; i < 8; i++) {
+          final a = t1 + i * (pi / 4);
+          final len = i.isEven ? 0.96 : 0.78;
+          canvas.drawLine(
+            Offset(sx + cos(a) * discR * 0.48, sy + sin(a) * discR * 0.48),
+            Offset(sx + cos(a) * discR * len, sy + sin(a) * discR * len),
+            Paint()
+              ..color = (i.isEven ? theme.gold : Colors.white)
+                  .withValues(alpha: 0.85)
+              ..strokeWidth = (i.isEven ? 1.5 : 1.0) * scale
+              ..strokeCap = StrokeCap.round,
+          );
+          if (i.isEven) {
+            canvas.drawCircle(
+              Offset(sx + cos(a) * discR * 0.92, sy + sin(a) * discR * 0.92),
+              2.2 * scale,
+              Paint()..color = theme.gold,
+            );
+          }
+        }
         break;
     }
 
@@ -1851,6 +1951,59 @@ class GamePainter extends CustomPainter {
             );
           }
           break;
+        case TrailStyleType.supernova:
+          final dx = s1.dx - s0.dx;
+          final dy = s1.dy - s0.dy;
+          final len = sqrt(dx * dx + dy * dy);
+          final nx = len > 0.1 ? -dy / len : 0.0;
+          final ny = len > 0.1 ? dx / len : 0.0;
+          final wave = sin(i * 0.85 + engine.time * 16.0) * 5.6 * t * scale;
+          // Royal violet cosmic nebula wash
+          canvas.drawLine(
+            s0,
+            s1,
+            Paint()
+              ..color = const Color(0xFF8B5CF6).withValues(alpha: t * 0.30)
+              ..strokeWidth = w * 2.0
+              ..strokeCap = StrokeCap.round,
+          );
+          // Dual opposing golden & crimson shock strands
+          canvas.drawLine(
+            Offset(s0.dx + nx * wave, s0.dy + ny * wave),
+            Offset(s1.dx - nx * wave, s1.dy - ny * wave),
+            Paint()
+              ..color = theme.gold.withValues(alpha: t * 0.88)
+              ..strokeWidth = w * 0.62
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            Offset(s0.dx - nx * wave * 0.7, s0.dy - ny * wave * 0.7),
+            Offset(s1.dx + nx * wave * 0.7, s1.dy + ny * wave * 0.7),
+            Paint()
+              ..color = const Color(0xFFF43F5E).withValues(alpha: t * 0.65)
+              ..strokeWidth = w * 0.36
+              ..strokeCap = StrokeCap.round,
+          );
+          // Blazing white-gold plasma spine
+          canvas.drawLine(
+            s0,
+            s1,
+            Paint()
+              ..color = Colors.white.withValues(alpha: t * 0.92)
+              ..strokeWidth = w * 0.36
+              ..strokeCap = StrokeCap.round,
+          );
+          if (i % 3 == 0) {
+            final sx2 = s1.dx + nx * wave * 1.45;
+            final sy2 = s1.dy + ny * wave * 1.45;
+            final sr = 2.4 * scale * t;
+            canvas.drawCircle(
+              Offset(sx2, sy2),
+              sr,
+              Paint()..color = theme.gold.withValues(alpha: t * 0.95),
+            );
+          }
+          break;
         case TrailStyleType.classic:
           canvas.drawLine(
             s0,
@@ -2199,6 +2352,86 @@ class GamePainter extends CustomPainter {
           r * (0.44 + 0.06 * pulse),
           Paint()..color = Colors.white,
         );
+        break;
+      case OrbSkinType.blackHole:
+        final pulse = sin(engine.time * 5.0);
+        // Soft violet gravitational lensing halo
+        _drawSoftGlow(canvas, center, r * 2.15, const Color(0xFF8B5CF6), 0.34);
+        _drawSoftGlow(canvas, center, r * 1.55, theme.gold, 0.42);
+        // Back half of tilted glowing golden accretion disk
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(-0.34 + sin(engine.time * 1.8) * 0.08);
+        canvas.drawArc(
+          Rect.fromCenter(center: Offset.zero, width: r * 3.45, height: r * 1.15),
+          pi,
+          pi,
+          false,
+          Paint()
+            ..color = const Color(0xFFF59E0B).withValues(alpha: 0.90)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.6 * scale,
+        );
+        canvas.restore();
+        // Pitch-black event horizon singularity
+        canvas.drawCircle(
+          center,
+          r * 0.92,
+          Paint()..color = const Color(0xFF05040A),
+        );
+        // Razor-sharp white-gold photon ring
+        canvas.drawCircle(
+          center,
+          r * (0.96 + 0.04 * pulse),
+          Paint()
+            ..color = theme.gold.withValues(alpha: 0.95)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.9 * scale,
+        );
+        canvas.drawCircle(
+          center,
+          r * 0.84,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.9 * scale,
+        );
+        // Front half of tilted glowing accretion disk
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(-0.34 + sin(engine.time * 1.8) * 0.08);
+        canvas.drawArc(
+          Rect.fromCenter(center: Offset.zero, width: r * 3.45, height: r * 1.15),
+          0,
+          pi,
+          false,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.92)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.1 * scale
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawArc(
+          Rect.fromCenter(center: Offset.zero, width: r * 3.85, height: r * 1.32),
+          0.15,
+          pi - 0.30,
+          false,
+          Paint()
+            ..color = theme.gold.withValues(alpha: 0.72)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4 * scale
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.restore();
+        // Orbiting relativistic micro-sparks
+        for (int i = 0; i < 3; i++) {
+          final a = engine.time * 3.2 + i * (2 * pi / 3);
+          canvas.drawCircle(
+            Offset(sx + cos(a) * r * 1.45, sy + sin(a) * r * 1.45),
+            1.7 * scale,
+            Paint()..color = i == 0 ? Colors.white : theme.gold,
+          );
+        }
         break;
       case OrbSkinType.classic:
         final orbRect = Rect.fromCircle(center: center, radius: r);

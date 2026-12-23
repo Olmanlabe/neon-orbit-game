@@ -173,6 +173,7 @@ class _GameScreenState extends State<GameScreen>
     final dailyBest =
         await NativeBridge.getInt('daily_best_${GameEngine.todayDateKey}');
     final sprintBest = await NativeBridge.getInt('sprint_best');
+    final hardcoreBest = await NativeBridge.getInt('hardcore_best');
     final bestH = await NativeBridge.getInt('best_height');
     final shards = await NativeBridge.getInt('total_shards');
     final themeIdx = await NativeBridge.getInt('theme_idx');
@@ -186,6 +187,8 @@ class _GameScreenState extends State<GameScreen>
     final lastBest = await NativeBridge.getInt('last_run_best');
     final lastNewBest = await NativeBridge.getBool('last_run_new_best');
     final lastModeIdx = await NativeBridge.getInt('last_run_mode');
+    final lastTitle = await NativeBridge.getString('last_run_title',
+        defaultValue: 'Yörünge Kâşifi');
     await _engine.profile.load();
 
     final now = DateTime.now();
@@ -203,6 +206,7 @@ class _GameScreenState extends State<GameScreen>
       _engine.bestScore = best;
       _engine.dailyBest = dailyBest;
       _engine.sprintBest = sprintBest;
+      _engine.hardcoreBest = hardcoreBest;
       _engine.bestHeight = bestH.toDouble();
       _engine.totalShards = shards;
       _engine.lastRunScore = lastScore;
@@ -211,6 +215,8 @@ class _GameScreenState extends State<GameScreen>
       _engine.lastRunIsNewBest = lastNewBest;
       _engine.lastRunMode =
           GameMode.values[lastModeIdx.clamp(0, GameMode.values.length - 1)];
+      _engine.lastRunTitle =
+          lastTitle.isNotEmpty ? lastTitle : 'Yörünge Kâşifi';
       _engine.sensitiveAim = sensitiveAim;
       _selectedThemeIdx = themeIdx.clamp(0, gameThemes.length - 1);
       _isDarkMode = darkMode;
@@ -743,16 +749,20 @@ class _GameScreenState extends State<GameScreen>
       _engine.bestScore = 0;
       _engine.dailyBest = 0;
       _engine.sprintBest = 0;
+      _engine.hardcoreBest = 0;
       _engine.bestHeight = 0.0;
       p.totalGames = 0;
       p.totalLaunches = 0;
       p.totalShieldsSmashed = 0;
       p.totalCloseCalls = 0;
+      p.totalSlingshots = 0;
       p.allTimeMaxCombo = 0;
       p.topScores = [];
+      p.recentScores = [];
       await NativeBridge.setInt('best_score', 0);
       await NativeBridge.setInt('daily_best_${GameEngine.todayDateKey}', 0);
       await NativeBridge.setInt('sprint_best', 0);
+      await NativeBridge.setInt('hardcore_best', 0);
       await NativeBridge.setInt('best_height', 0);
       await p.saveStats();
     }
@@ -1171,6 +1181,8 @@ class _GameScreenState extends State<GameScreen>
         return Icons.timer_outlined;
       case GameMode.zen:
         return Icons.spa_outlined;
+      case GameMode.hardcore:
+        return Icons.local_fire_department_rounded;
     }
   }
 
@@ -1184,6 +1196,8 @@ class _GameScreenState extends State<GameScreen>
         return '60 sn Sprint';
       case GameMode.zen:
         return 'Zen';
+      case GameMode.hardcore:
+        return 'Usta 2x';
     }
   }
 
@@ -1224,6 +1238,12 @@ class _GameScreenState extends State<GameScreen>
             '60 sn Sprint',
             'Bir dakikada olabildiğince hızlı tırman',
             'En İyi ${_engine.sprintBest}',
+          ),
+          (
+            GameMode.hardcore,
+            'Usta (Hardcore)',
+            'Dar & hızlı yörüngeler, dirilme yok · 2x puan & ♦',
+            'En İyi ${_engine.hardcoreBest}',
           ),
           (
             GameMode.zen,
@@ -1901,11 +1921,12 @@ class _GameScreenState extends State<GameScreen>
         maxCombo: _engine.maxCombo,
         modeLabel: _modeName(_engine.mode),
         isNewBest: _engine.isNewBest,
+        runTitle: _engine.currentRunTitle,
       );
       if (png != null) {
         await NativeBridge.shareScoreCard(
           png,
-          'Orbelis (${_modeName(_engine.mode)}): ${_engine.score} puan yaptım! Sen kaç yapabilirsin?',
+          'Orbelis (${_modeName(_engine.mode)} · ${_engine.currentRunTitle}): ${_engine.score} puan yaptım! Sen kaç yapabilirsin?',
         );
       }
     } finally {
@@ -1934,6 +1955,7 @@ class _GameScreenState extends State<GameScreen>
         maxCombo: _engine.lastRunMaxCombo,
         modeLabel: modeLabel,
         isNewBest: _engine.lastRunIsNewBest,
+        runTitle: _engine.lastRunTitle,
       );
       if (png != null) {
         await NativeBridge.shareScoreCard(
@@ -2464,14 +2486,17 @@ class _GameScreenState extends State<GameScreen>
                             : (_engine.mode == GameMode.daily
                                 ? GameEngine.dailyRuleTitle(
                                     GameEngine.todayDailyRule)
-                                : (_engine.mode == GameMode.zen
-                                    ? 'Zen'
-                                    : 'Orbelis'))),
+                                : (_engine.mode == GameMode.hardcore
+                                    ? 'USTA 2x'
+                                    : (_engine.mode == GameMode.zen
+                                        ? 'Zen'
+                                        : 'Orbelis')))),
                     style: TextStyle(
                       color: (_engine.mode == GameMode.sprint &&
                               _engine.sprintTimeLeft <= 10)
                           ? _theme.danger
-                          : (_engine.mode == GameMode.daily
+                          : (_engine.mode == GameMode.daily ||
+                                  _engine.mode == GameMode.hardcore
                               ? _theme.gold
                               : _theme.ink.withValues(alpha: 0.5)),
                       fontSize: 11,
@@ -3032,7 +3057,39 @@ class _GameScreenState extends State<GameScreen>
                   height: 1.0,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _theme.gold.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _theme.gold.withValues(alpha: 0.36),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_rounded,
+                      color: _theme.gold,
+                      size: 13,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      _engine.currentRunTitle.toUpperCase(),
+                      style: TextStyle(
+                        color: _theme.gold,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
               Text(
                 'En İyi ${_engine.activeModeBest}  ·  Kombo x${_engine.maxCombo}  ·  +${_engine.runShards} ♦',
                 style: TextStyle(
@@ -3252,7 +3309,9 @@ class _GameScreenState extends State<GameScreen>
         ? '60 sn Sprint'
         : (_engine.mode == GameMode.daily
             ? 'Günlük Yörünge'
-            : (_engine.mode == GameMode.zen ? 'Zen Modu' : 'Klasik'));
+            : (_engine.mode == GameMode.hardcore
+                ? 'Usta Modu 2x'
+                : (_engine.mode == GameMode.zen ? 'Zen Modu' : 'Klasik')));
 
     return Positioned.fill(
       child: AnimatedBuilder(

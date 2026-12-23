@@ -13,6 +13,7 @@ Future<Uint8List?> renderOrbelisScoreCard({
   required int maxCombo,
   required String modeLabel,
   required bool isNewBest,
+  String? runTitle,
 }) async {
   const double w = 1080;
   const double h = 1350;
@@ -159,6 +160,38 @@ Future<Uint8List?> renderOrbelisScoreCard({
       letterSpacing: 7,
     ),
   );
+  if (runTitle != null && runTitle.isNotEmpty) {
+    final titleTp = TextPainter(
+      text: TextSpan(
+        text: '★  ${runTitle.toUpperCase()}',
+        style: TextStyle(
+          color: theme.gold,
+          fontSize: 26,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 3.0,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: w - 180);
+    final pillW = titleTp.width + 64;
+    final pillH = 60.0;
+    final pillRect = Rect.fromLTWH((w - pillW) / 2, cy + 178, pillW, pillH);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(pillRect, const Radius.circular(30)),
+      Paint()..color = theme.gold.withValues(alpha: 0.14),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(pillRect, const Radius.circular(30)),
+      Paint()
+        ..color = theme.gold.withValues(alpha: 0.48)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+    titleTp.paint(
+      canvas,
+      Offset((w - titleTp.width) / 2, pillRect.top + (pillH - titleTp.height) / 2),
+    );
+  }
 
   // 6. Bottom stats card
   final cardRect = const Rect.fromLTWH(120, 920, w - 240, 175);

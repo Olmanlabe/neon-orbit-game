@@ -10,9 +10,20 @@ class PatchNote {
   });
 }
 
-const String kOrbelisVersion = 'v3.1.0';
+const String kOrbelisVersion = 'v3.2.0';
 
 const List<PatchNote> orbelisPatchNotes = [
+  PatchNote(
+    version: 'v3.2.0',
+    title: 'Prestij Seti, Usta Modu, Tur Unvanı & Gelişim Grafiği',
+    changes: [
+      '5 parçalık Görevli Prestij Seti eklendi: Yıldız İmparatoru teması (20.000 Puan), Karadelik küresi (15 Yerçekimi Sapanı), Süpernova izi (x18 Kombo), Göksel Mühür düğümü (40 Lazer Kalkanı) ve Kıyamet Halkası efekti (Usta Modda 5.000 Puan).',
+      'Yeni 5. Oyun Modu — Usta (Hardcore): Daha dar ve hızlı yörüngeler, sıkı lazerler, dirilme yok; karşılığında 2x puan ve 2x ♦.',
+      'Dinamik Tur Unvanı: Oyun sonu ekranında ve paylaşılan PNG Skor Kartında oynayış tarzına göre özel unvan (Yerçekimi Bükücü, Lazer Avcısı, Kombo Makinesi vb.).',
+      'İstatistikler ekranına son 10 oyunun puan grafiği (Sparkline) eklendi.',
+      'Yeni promosyon kodları eklendi (ORBELIS1000 ve Prestij Seti kodu).',
+    ],
+  ),
   PatchNote(
     version: 'v3.1.0',
     title: 'İkiz Yörüngeler, Meydan Okuma & Yama Notları',
