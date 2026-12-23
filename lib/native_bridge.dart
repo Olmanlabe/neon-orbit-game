@@ -3,10 +3,32 @@ import 'package:flutter/services.dart';
 class NativeBridge {
   static const MethodChannel _channel = MethodChannel('com.neonorbit/native');
 
-  static bool muted = false;
+  static bool sfxEnabled = true;
+  static bool musicEnabled = true;
+  static bool hapticsEnabled = true;
+
+  static bool get muted => !sfxEnabled && !musicEnabled;
+  static set muted(bool v) {
+    sfxEnabled = !v;
+    musicEnabled = !v;
+  }
 
   static Future<void> init() async {
-    muted = await getBool('muted', defaultValue: false);
+    final hasV2 = await getBool('audio_v2', defaultValue: false);
+    if (!hasV2) {
+      final legacyMuted = await getBool('muted', defaultValue: false);
+      sfxEnabled = !legacyMuted;
+      musicEnabled = !legacyMuted;
+      hapticsEnabled = true;
+      await setBool('sfx_enabled', sfxEnabled);
+      await setBool('music_enabled', musicEnabled);
+      await setBool('haptics_enabled', hapticsEnabled);
+      await setBool('audio_v2', true);
+    } else {
+      sfxEnabled = await getBool('sfx_enabled', defaultValue: true);
+      musicEnabled = await getBool('music_enabled', defaultValue: true);
+      hapticsEnabled = await getBool('haptics_enabled', defaultValue: true);
+    }
   }
 
   static Future<int> getInt(String key, {int defaultValue = 0}) async {
@@ -64,14 +86,14 @@ class NativeBridge {
   }
 
   static void playSound(String type, {int combo = 1}) {
-    if (muted) return;
+    if (!sfxEnabled) return;
     _channel
         .invokeMethod('playSound', {'type': type, 'combo': combo})
         .catchError((_) {});
   }
 
   static void startMusic() {
-    if (muted) return;
+    if (!musicEnabled) return;
     _channel.invokeMethod('startMusic').catchError((_) {});
   }
 
@@ -95,7 +117,18 @@ class NativeBridge {
     }
   }
 
-  static void hapticLight() => HapticFeedback.lightImpact();
-  static void hapticMedium() => HapticFeedback.mediumImpact();
-  static void hapticHeavy() => HapticFeedback.heavyImpact();
+  static void hapticLight() {
+    if (!hapticsEnabled) return;
+    HapticFeedback.lightImpact();
+  }
+
+  static void hapticMedium() {
+    if (!hapticsEnabled) return;
+    HapticFeedback.mediumImpact();
+  }
+
+  static void hapticHeavy() {
+    if (!hapticsEnabled) return;
+    HapticFeedback.heavyImpact();
+  }
 }

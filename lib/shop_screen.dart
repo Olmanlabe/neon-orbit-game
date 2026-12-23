@@ -214,8 +214,8 @@ class _ShopScreenState extends State<ShopScreen>
       barrierLabel: 'Promosyon Kodu',
       barrierColor: Colors.black.withValues(alpha: _theme.isLight ? 0.30 : 0.60),
       transitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (_, __, ___) => const SizedBox.shrink(),
-      transitionBuilder: (ctx, anim, _, __) {
+      pageBuilder: (_, _, _) => const SizedBox.shrink(),
+      transitionBuilder: (ctx, anim, _, _) {
         final fade = CurvedAnimation(parent: anim, curve: Curves.easeOut);
         final scale = CurvedAnimation(
           parent: anim,

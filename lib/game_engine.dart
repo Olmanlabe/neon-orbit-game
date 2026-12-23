@@ -350,6 +350,11 @@ class GameEngine {
   bool isNewBest = false;
   bool usedRevive = false;
   bool bouncedThisFlight = false;
+  int lastRunScore = 0;
+  int lastRunMaxCombo = 0;
+  int lastRunBest = 0;
+  bool lastRunIsNewBest = false;
+  GameMode lastRunMode = GameMode.classic;
   VoidCallback? onHudChanged;
 
   // Slingshot drag-to-aim state (screen coordinates)
@@ -2196,6 +2201,7 @@ class GameEngine {
       NativeBridge.setInt('best_height', bestHeight.round());
       NativeBridge.setInt('total_shards', totalShards);
     }
+    _captureLastRunSnapshot();
     onStateChanged?.call();
   }
 
@@ -2216,8 +2222,25 @@ class GameEngine {
       NativeBridge.setInt('best_height', bestHeight.round());
       NativeBridge.setInt('total_shards', totalShards);
     }
+    _captureLastRunSnapshot();
     resetWorld(toMenu: true);
     onStateChanged?.call();
+  }
+
+  void _captureLastRunSnapshot() {
+    if (isTutorial || score <= 0) return;
+    lastRunScore = score;
+    lastRunMaxCombo = maxCombo;
+    lastRunBest = activeModeBest;
+    lastRunIsNewBest = isNewBest;
+    lastRunMode = mode;
+    if (!devMode) {
+      NativeBridge.setInt('last_run_score', lastRunScore);
+      NativeBridge.setInt('last_run_combo', lastRunMaxCombo);
+      NativeBridge.setInt('last_run_best', lastRunBest);
+      NativeBridge.setBool('last_run_new_best', lastRunIsNewBest);
+      NativeBridge.setInt('last_run_mode', lastRunMode.index);
+    }
   }
 
   void _spawnBurst(double x, double y, Color color, int count,

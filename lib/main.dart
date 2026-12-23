@@ -62,7 +62,9 @@ class _GameScreenState extends State<GameScreen>
   bool _lastHudShield = false;
   int _selectedThemeIdx = 0;
   bool _isDarkMode = false;
-  bool _muted = false;
+  bool _sfxEnabled = true;
+  bool _musicEnabled = true;
+  bool _hapticsEnabled = true;
   bool _pausedOverlay = false;
   bool _showPausePopup = false;
   int _countdownValue = 0;
@@ -130,8 +132,14 @@ class _GameScreenState extends State<GameScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       NativeBridge.stopMusic();
+      if (_engine.state == GameState.playing &&
+          !_engine.isTutorial &&
+          !_showPausePopup &&
+          _countdownValue == 0) {
+        _openPausePopup(silent: true);
+      }
     } else if (_engine.state == GameState.playing &&
-        !_muted &&
+        _musicEnabled &&
         !_pausedOverlay) {
       NativeBridge.startMusic();
     }
@@ -146,10 +154,14 @@ class _GameScreenState extends State<GameScreen>
     final shards = await NativeBridge.getInt('total_shards');
     final themeIdx = await NativeBridge.getInt('theme_idx');
     final darkMode = await NativeBridge.getBool('dark_mode');
-    final muted = await NativeBridge.getBool('muted');
     final tutDone = await NativeBridge.getBool('tutorial_done');
     final savedStreak = await NativeBridge.getInt('daily_streak');
     final lastDate = await NativeBridge.getString('last_streak_date');
+    final lastScore = await NativeBridge.getInt('last_run_score');
+    final lastCombo = await NativeBridge.getInt('last_run_combo');
+    final lastBest = await NativeBridge.getInt('last_run_best');
+    final lastNewBest = await NativeBridge.getBool('last_run_new_best');
+    final lastModeIdx = await NativeBridge.getInt('last_run_mode');
     await _engine.profile.load();
 
     final now = DateTime.now();
@@ -169,14 +181,21 @@ class _GameScreenState extends State<GameScreen>
       _engine.sprintBest = sprintBest;
       _engine.bestHeight = bestH.toDouble();
       _engine.totalShards = shards;
+      _engine.lastRunScore = lastScore;
+      _engine.lastRunMaxCombo = lastCombo;
+      _engine.lastRunBest = lastBest;
+      _engine.lastRunIsNewBest = lastNewBest;
+      _engine.lastRunMode =
+          GameMode.values[lastModeIdx.clamp(0, GameMode.values.length - 1)];
       _selectedThemeIdx = themeIdx.clamp(0, gameThemes.length - 1);
       _isDarkMode = darkMode;
-      _muted = muted;
+      _sfxEnabled = NativeBridge.sfxEnabled;
+      _musicEnabled = NativeBridge.musicEnabled;
+      _hapticsEnabled = NativeBridge.hapticsEnabled;
       _tutorialDone = tutDone;
       _dailyStreak = savedStreak;
       _pendingStreakDay = pendingDay;
       _pendingStreakReward = pendingReward;
-      NativeBridge.muted = muted;
     });
     _hudTick.value++;
     _frameTick.value++;
@@ -231,7 +250,7 @@ class _GameScreenState extends State<GameScreen>
     _blurCanvasTick.value++;
   }
 
-  void _openPausePopup() {
+  void _openPausePopup({bool silent = false}) {
     if (_engine.state != GameState.playing ||
         _showPausePopup ||
         _countdownValue > 0) {
@@ -239,8 +258,10 @@ class _GameScreenState extends State<GameScreen>
     }
     _engine.isAiming = false;
     NativeBridge.stopMusic();
-    NativeBridge.playSound('shard');
-    NativeBridge.hapticLight();
+    if (!silent) {
+      NativeBridge.playSound('shard');
+      NativeBridge.hapticLight();
+    }
     setState(() {
       _pausedOverlay = true;
       _showPausePopup = true;
@@ -248,15 +269,9 @@ class _GameScreenState extends State<GameScreen>
     _pausePopupCtrl.forward(from: 0.0);
   }
 
-  Future<void> _resumeWithCountdown() async {
-    if (!_showPausePopup) return;
-    NativeBridge.playSound('shard');
-    NativeBridge.hapticLight();
-    await _pausePopupCtrl.reverse();
-    if (!mounted || _engine.state != GameState.playing) return;
+  Future<void> _startResumeCountdown() async {
     final token = ++_countdownToken;
     setState(() {
-      _showPausePopup = false;
       _pausedOverlay = true;
     });
 
@@ -284,9 +299,31 @@ class _GameScreenState extends State<GameScreen>
       _pausedOverlay = false;
       _lastElapsed = null;
     });
-    if (!_muted) {
+    if (_musicEnabled) {
       NativeBridge.startMusic();
     }
+  }
+
+  Future<void> _resumeWithCountdown() async {
+    if (!_showPausePopup) return;
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    await _pausePopupCtrl.reverse();
+    if (!mounted || _engine.state != GameState.playing) return;
+    setState(() {
+      _showPausePopup = false;
+      _pausedOverlay = true;
+    });
+    await _startResumeCountdown();
+  }
+
+  Future<void> _reviveWithCountdown() async {
+    if (!_engine.canRevive()) return;
+    _engine.revive(_theme);
+    NativeBridge.stopMusic();
+    _frameTick.value++;
+    _hudTick.value++;
+    await _startResumeCountdown();
   }
 
   Future<void> _quitToMenuFromPause() async {
@@ -302,19 +339,58 @@ class _GameScreenState extends State<GameScreen>
     _engine.abandonRunToMenu();
   }
 
-  void _toggleMute() {
+  void _toggleSfx() {
     setState(() {
-      _muted = !_muted;
-      NativeBridge.muted = _muted;
-      NativeBridge.setBool('muted', _muted);
-      if (_muted) {
+      _sfxEnabled = !_sfxEnabled;
+      NativeBridge.sfxEnabled = _sfxEnabled;
+      NativeBridge.setBool('sfx_enabled', _sfxEnabled);
+      if (_sfxEnabled) {
+        NativeBridge.playSound('shard');
+      }
+      NativeBridge.hapticLight();
+    });
+  }
+
+  void _toggleMusic() {
+    setState(() {
+      _musicEnabled = !_musicEnabled;
+      NativeBridge.musicEnabled = _musicEnabled;
+      NativeBridge.setBool('music_enabled', _musicEnabled);
+      if (!_musicEnabled) {
+        NativeBridge.stopMusic();
+      } else if (_engine.state == GameState.playing && !_pausedOverlay) {
+        NativeBridge.startMusic();
+      }
+      NativeBridge.hapticLight();
+    });
+  }
+
+  void _toggleHaptics() {
+    setState(() {
+      _hapticsEnabled = !_hapticsEnabled;
+      NativeBridge.hapticsEnabled = _hapticsEnabled;
+      NativeBridge.setBool('haptics_enabled', _hapticsEnabled);
+      if (_hapticsEnabled) {
+        NativeBridge.hapticLight();
+      }
+    });
+  }
+
+  void _toggleQuickAudio() {
+    final nextOn = !(_sfxEnabled || _musicEnabled);
+    setState(() {
+      _sfxEnabled = nextOn;
+      _musicEnabled = nextOn;
+      NativeBridge.sfxEnabled = nextOn;
+      NativeBridge.musicEnabled = nextOn;
+      NativeBridge.setBool('sfx_enabled', nextOn);
+      NativeBridge.setBool('music_enabled', nextOn);
+      if (!nextOn) {
         NativeBridge.stopMusic();
       } else {
         NativeBridge.playSound('shard');
-        if (_engine.state == GameState.playing && !_pausedOverlay) {
-          NativeBridge.startMusic();
-        }
       }
+      NativeBridge.hapticLight();
     });
   }
 
@@ -375,8 +451,8 @@ class _GameScreenState extends State<GameScreen>
       barrierLabel: 'Geliştirici Şifresi',
       barrierColor: Colors.black.withValues(alpha: _theme.isLight ? 0.32 : 0.62),
       transitionDuration: const Duration(milliseconds: 210),
-      pageBuilder: (_, __, ___) => const SizedBox.shrink(),
-      transitionBuilder: (ctx, anim, _, __) {
+      pageBuilder: (_, _, _) => const SizedBox.shrink(),
+      transitionBuilder: (ctx, anim, _, _) {
         final fade = CurvedAnimation(parent: anim, curve: Curves.easeOut);
         final scale = CurvedAnimation(
           parent: anim,
@@ -636,8 +712,8 @@ class _GameScreenState extends State<GameScreen>
       barrierLabel: 'İlerlemeyi Sıfırla',
       barrierColor: Colors.black.withValues(alpha: _theme.isLight ? 0.34 : 0.64),
       transitionDuration: const Duration(milliseconds: 220),
-      pageBuilder: (_, __, ___) => const SizedBox.shrink(),
-      transitionBuilder: (ctx, anim, _, __) {
+      pageBuilder: (_, _, _) => const SizedBox.shrink(),
+      transitionBuilder: (ctx, anim, _, _) {
         final fade = CurvedAnimation(parent: anim, curve: Curves.easeOut);
         final scale = CurvedAnimation(
           parent: anim,
@@ -944,7 +1020,7 @@ class _GameScreenState extends State<GameScreen>
     setState(() => _pausedOverlay = true);
     await Navigator.of(context).push(
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) => ShopScreen(
+        pageBuilder: (_, _, _) => ShopScreen(
           engine: _engine,
           selectedThemeIdx: _selectedThemeIdx,
           isDarkMode: _isDarkMode,
@@ -953,7 +1029,7 @@ class _GameScreenState extends State<GameScreen>
             if (mounted) setState(() {});
           },
         ),
-        transitionsBuilder: (_, anim, __, child) {
+        transitionsBuilder: (_, anim, _, child) {
           final curve =
               CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
           return FadeTransition(
@@ -981,11 +1057,11 @@ class _GameScreenState extends State<GameScreen>
     setState(() => _pausedOverlay = true);
     await Navigator.of(context).push(
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) => StatsScreen(
+        pageBuilder: (_, _, _) => StatsScreen(
           engine: _engine,
           theme: _theme,
         ),
-        transitionsBuilder: (_, anim, __, child) {
+        transitionsBuilder: (_, anim, _, child) {
           final curve =
               CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
           return FadeTransition(
@@ -1045,8 +1121,8 @@ class _GameScreenState extends State<GameScreen>
       barrierLabel: 'Mod Seç',
       barrierColor: Colors.black.withValues(alpha: _theme.isLight ? 0.28 : 0.56),
       transitionDuration: const Duration(milliseconds: 260),
-      pageBuilder: (ctx, _, __) => const SizedBox.shrink(),
-      transitionBuilder: (ctx, anim, _, __) {
+      pageBuilder: (ctx, _, _) => const SizedBox.shrink(),
+      transitionBuilder: (ctx, anim, _, _) {
         final scale = CurvedAnimation(
           parent: anim,
           curve: Curves.easeOutBack,
@@ -1345,7 +1421,41 @@ class _GameScreenState extends State<GameScreen>
       ),
     );
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_showPausePopup) {
+          _resumeWithCountdown();
+          return;
+        }
+        if (_countdownValue > 0) return;
+        if (_engine.state == GameState.playing) {
+          if (_engine.isTutorial) {
+            setState(() => _engine.resetWorld(toMenu: true));
+            _engine.onStateChanged?.call();
+          } else {
+            _openPausePopup();
+          }
+          return;
+        }
+        if (_engine.state == GameState.gameOver) {
+          NativeBridge.playSound('shard');
+          NativeBridge.hapticLight();
+          setState(() => _engine.resetWorld(toMenu: true));
+          return;
+        }
+        if (_showTutorialPrompt) {
+          setState(() => _showTutorialPrompt = false);
+          return;
+        }
+        if (_showDailyReward) {
+          setState(() => _showDailyReward = false);
+          return;
+        }
+        SystemNavigator.pop();
+      },
+      child: Scaffold(
       backgroundColor: _theme.bgTop,
       body: Stack(
         fit: StackFit.expand,
@@ -1427,7 +1537,7 @@ class _GameScreenState extends State<GameScreen>
                   children: [
                     ValueListenableBuilder<int>(
                       valueListenable: _hudTick,
-                      builder: (_, __, ___) {
+                      builder: (_, _, _) {
                         if (_engine.isTutorial) {
                           return _buildTutorialHud();
                         }
@@ -1526,6 +1636,7 @@ class _GameScreenState extends State<GameScreen>
               },
             ),
         ],
+      ),
       ),
     );
   }
@@ -1682,7 +1793,7 @@ class _GameScreenState extends State<GameScreen>
 
   Future<void> _shareScoreCard() async {
     if (_sharingCard) return;
-    _sharingCard = true;
+    setState(() => _sharingCard = true);
     NativeBridge.playSound('shard');
     NativeBridge.hapticLight();
     try {
@@ -1701,7 +1812,44 @@ class _GameScreenState extends State<GameScreen>
         );
       }
     } finally {
-      _sharingCard = false;
+      if (mounted) {
+        setState(() => _sharingCard = false);
+      } else {
+        _sharingCard = false;
+      }
+    }
+  }
+
+  Future<void> _shareLastRunScoreCard() async {
+    if (_sharingCard || _engine.lastRunScore <= 0) return;
+    setState(() => _sharingCard = true);
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    try {
+      final modeLabel = _modeName(_engine.lastRunMode);
+      final best = _engine.lastRunBest > 0
+          ? _engine.lastRunBest
+          : _engine.lastRunScore;
+      final png = await renderOrbelisScoreCard(
+        theme: _theme,
+        score: _engine.lastRunScore,
+        bestScore: best,
+        maxCombo: _engine.lastRunMaxCombo,
+        modeLabel: modeLabel,
+        isNewBest: _engine.lastRunIsNewBest,
+      );
+      if (png != null) {
+        await NativeBridge.shareScoreCard(
+          png,
+          'Orbelis ($modeLabel): ${_engine.lastRunScore} puan yaptım! Sen kaç yapabilirsin?',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _sharingCard = false);
+      } else {
+        _sharingCard = false;
+      }
     }
   }
 
@@ -2327,150 +2475,323 @@ class _GameScreenState extends State<GameScreen>
     final t = _theme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-      child: Column(
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          const Spacer(),
-          // Subtle active mode caption above Play + Mode controls
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: anim,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.25),
-                  end: Offset.zero,
-                ).animate(anim),
-                child: child,
-              ),
-            ),
-            child: Text(
-              _modeName(_engine.mode).toUpperCase(),
-              key: ValueKey(_engine.mode),
-              style: TextStyle(
-                color: t.ink.withValues(alpha: 0.48),
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 2.4,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // OYNA slightly left + circular Mode selector button right beside it
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Column(
             children: [
-              _ScaleTap(
-                onTap: () {
-                  NativeBridge.hapticLight();
-                  _engine.startGame();
-                },
-                child: Container(
-                  width: 192,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: t.nodeBody,
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black
-                            .withValues(alpha: t.isLight ? 0.16 : 0.45),
-                        blurRadius: 18,
-                        offset: const Offset(0, 7),
-                      ),
-                    ],
+              const Spacer(),
+              // Subtle active mode caption above Play + Mode controls
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.25),
+                      end: Offset.zero,
+                    ).animate(anim),
+                    child: child,
                   ),
-                  alignment: Alignment.center,
-                  child: const Text(
-                    'OYNA',
-                    style: TextStyle(
-                      color: Color(0xFFF7F5F0),
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 3.2,
-                    ),
+                ),
+                child: Text(
+                  _modeName(_engine.mode).toUpperCase(),
+                  key: ValueKey(_engine.mode),
+                  style: TextStyle(
+                    color: t.ink.withValues(alpha: 0.48),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2.4,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              _ScaleTap(
-                onTap: _openModeDialog,
-                child: Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: t.surface.withValues(alpha: 0.92),
-                    border: Border.all(
-                      color: t.ink.withValues(alpha: 0.13),
-                      width: 1.2,
+              const SizedBox(height: 12),
+              // OYNA slightly left + circular Mode selector button right beside it
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _ScaleTap(
+                    onTap: () {
+                      NativeBridge.hapticLight();
+                      _engine.startGame();
+                    },
+                    child: Container(
+                      width: 192,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: t.nodeBody,
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black
+                                .withValues(alpha: t.isLight ? 0.16 : 0.45),
+                            blurRadius: 18,
+                            offset: const Offset(0, 7),
+                          ),
+                        ],
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text(
+                        'OYNA',
+                        style: TextStyle(
+                          color: Color(0xFFF7F5F0),
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 3.2,
+                        ),
+                      ),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black
-                            .withValues(alpha: t.isLight ? 0.10 : 0.36),
-                        blurRadius: 14,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
                   ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        transitionBuilder: (child, anim) => ScaleTransition(
-                          scale: anim,
-                          child: FadeTransition(opacity: anim, child: child),
+                  const SizedBox(width: 12),
+                  _ScaleTap(
+                    onTap: _openModeDialog,
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: t.surface.withValues(alpha: 0.92),
+                        border: Border.all(
+                          color: t.ink.withValues(alpha: 0.13),
+                          width: 1.2,
                         ),
-                        child: Icon(
-                          _modeIcon(_engine.mode),
-                          key: ValueKey(_engine.mode),
-                          color: t.ink.withValues(alpha: 0.86),
-                          size: 21,
-                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black
+                                .withValues(alpha: t.isLight ? 0.10 : 0.36),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
                       ),
-                      Positioned(
-                        right: 11,
-                        top: 11,
-                        child: Container(
-                          width: 6,
-                          height: 6,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            transitionBuilder: (child, anim) => ScaleTransition(
+                              scale: anim,
+                              child: FadeTransition(opacity: anim, child: child),
+                            ),
+                            child: Icon(
+                              _modeIcon(_engine.mode),
+                              key: ValueKey(_engine.mode),
+                              color: t.ink.withValues(alpha: 0.86),
+                              size: 21,
+                            ),
+                          ),
+                          Positioned(
+                            right: 11,
+                            top: 11,
+                            child: Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: t.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              // Accessible bottom dock: Shop & Stats (full-screen pages)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _dockAction(
+                    icon: Icons.storefront_outlined,
+                    label: 'Mağaza',
+                    onTap: _openShopScreen,
+                  ),
+                  Container(
+                    width: 1,
+                    height: 16,
+                    margin: const EdgeInsets.symmetric(horizontal: 8),
+                    color: t.ink.withValues(alpha: 0.14),
+                  ),
+                  _dockAction(
+                    icon: Icons.bar_chart_rounded,
+                    label: 'İstatistik',
+                    onTap: _openStatsScreen,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          // Polaroid-style miniature photo frame for sharing the last played run
+          if (_engine.lastRunScore > 0)
+            Positioned(
+              right: 0,
+              bottom: 138,
+              child: _buildLastRunPhotoFrame(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Miniature tilted gallery/polaroid photo frame with a floating Share icon badge
+  /// so players can share their last run right from the Main Menu (even after quitting from Pause).
+  Widget _buildLastRunPhotoFrame() {
+    final t = _theme;
+    return _ScaleTap(
+      onTap: _shareLastRunScoreCard,
+      child: Transform.rotate(
+        angle: -0.065,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Outer Polaroid / gallery photo frame
+            Container(
+              width: 60,
+              padding: const EdgeInsets.fromLTRB(5, 5, 5, 6),
+              decoration: BoxDecoration(
+                color: t.isLight
+                    ? const Color(0xFFFCFBF8)
+                    : Color.lerp(t.surface, Colors.white, 0.08)!,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: t.ink.withValues(alpha: t.isLight ? 0.14 : 0.18),
+                  width: 1.0,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black
+                        .withValues(alpha: t.isLight ? 0.16 : 0.48),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Inner "photo" print showing a miniature orbit motif + last score
+                  Container(
+                    width: 50,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          t.nodeBody,
+                          Color.lerp(t.nodeBody, t.primary, 0.34)!,
+                        ],
+                      ),
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Subtle miniature orbital ring decoration
+                        Container(
+                          width: 34,
+                          height: 34,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: t.primary,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              width: 1.0,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                        // Tiny glowing orb accent on the ring
+                        Positioned(
+                          right: 8,
+                          top: 7,
+                          child: Container(
+                            width: 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _engine.lastRunIsNewBest
+                                  ? t.gold
+                                  : t.primary,
+                            ),
+                          ),
+                        ),
+                        // Last run score printed cleanly inside the photo
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${_engine.lastRunScore}',
+                              style: const TextStyle(
+                                color: Color(0xFFF7F5F0),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'SON EL',
+                    style: TextStyle(
+                      color: t.ink.withValues(alpha: 0.56),
+                      fontSize: 7.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Floating circular Share icon badge on the top-right corner of the frame
+            Positioned(
+              right: -7,
+              top: -7,
+              child: Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: t.primary,
+                  border: Border.all(
+                    color: t.isLight
+                        ? const Color(0xFFFCFBF8)
+                        : t.surface,
+                    width: 1.8,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: t.primary.withValues(alpha: 0.36),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
+                alignment: Alignment.center,
+                child: _sharingCard
+                    ? const SizedBox(
+                        width: 10,
+                        height: 10,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.6,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      )
+                    : const Icon(
+                        Icons.share_rounded,
+                        color: Colors.white,
+                        size: 12,
+                      ),
               ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          // Accessible bottom dock: Shop & Stats (full-screen pages)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _dockAction(
-                icon: Icons.storefront_outlined,
-                label: 'Mağaza',
-                onTap: _openShopScreen,
-              ),
-              Container(
-                width: 1,
-                height: 16,
-                margin: const EdgeInsets.symmetric(horizontal: 8),
-                color: t.ink.withValues(alpha: 0.14),
-              ),
-              _dockAction(
-                icon: Icons.bar_chart_rounded,
-                label: 'İstatistik',
-                onTap: _openStatsScreen,
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2506,84 +2827,87 @@ class _GameScreenState extends State<GameScreen>
   /// Refined editorial Game Over panel with prominent Share button
   Widget _buildGameOverOverlay() {
     return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 28),
-        padding: const EdgeInsets.fromLTRB(26, 28, 26, 22),
-        decoration: BoxDecoration(
-          color: _theme.surface.withValues(alpha: 0.96),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: _theme.ink.withValues(alpha: 0.08),
+      child: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 28),
+          padding: const EdgeInsets.fromLTRB(26, 26, 26, 20),
+          decoration: BoxDecoration(
+            color: _theme.surface.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: _theme.ink.withValues(alpha: 0.08),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black
+                    .withValues(alpha: _theme.isLight ? 0.12 : 0.48),
+                blurRadius: 34,
+                offset: const Offset(0, 12),
+              ),
+            ],
           ),
-          boxShadow: [
-            BoxShadow(
-              color:
-                  Colors.black.withValues(alpha: _theme.isLight ? 0.12 : 0.48),
-              blurRadius: 34,
-              offset: const Offset(0, 12),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _engine.isNewBest ? 'YENİ REKOR' : 'TUR BİTTİ',
-              style: TextStyle(
-                color: _engine.isNewBest
-                    ? _theme.gold
-                    : _theme.ink.withValues(alpha: 0.5),
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.8,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _engine.isNewBest ? 'YENİ REKOR' : 'TUR BİTTİ',
+                style: TextStyle(
+                  color: _engine.isNewBest
+                      ? _theme.gold
+                      : _theme.ink.withValues(alpha: 0.5),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.8,
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${_engine.score}',
-              style: TextStyle(
-                color: _theme.ink,
-                fontSize: 52,
-                fontWeight: FontWeight.w300,
-                height: 1.0,
+              const SizedBox(height: 6),
+              Text(
+                '${_engine.score}',
+                style: TextStyle(
+                  color: _theme.ink,
+                  fontSize: 52,
+                  fontWeight: FontWeight.w300,
+                  height: 1.0,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'En İyi ${_engine.activeModeBest}  ·  Kombo x${_engine.maxCombo}  ·  +${_engine.runShards} ♦',
-              style: TextStyle(
-                color: _theme.ink.withValues(alpha: 0.58),
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+              const SizedBox(height: 12),
+              Text(
+                'En İyi ${_engine.activeModeBest}  ·  Kombo x${_engine.maxCombo}  ·  +${_engine.runShards} ♦',
+                style: TextStyle(
+                  color: _theme.ink.withValues(alpha: 0.58),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            const SizedBox(height: 22),
-            if (_engine.canRevive()) ...[
-              _ScaleTap(
-                onTap: () => _engine.revive(_theme),
-                child: Container(
-                  width: double.infinity,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: _theme.gold.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(23),
-                    border: Border.all(
-                      color: _theme.gold.withValues(alpha: 0.30),
+              const SizedBox(height: 22),
+              if (_engine.canRevive()) ...[
+                _ScaleTap(
+                  onTap: _reviveWithCountdown,
+                  child: Container(
+                    width: double.infinity,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: _theme.gold.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(23),
+                      border: Border.all(
+                        color: _theme.gold.withValues(alpha: 0.30),
+                      ),
                     ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    '${GameEngine.reviveCost} ♦ ile Devam Et',
-                    style: TextStyle(
-                      color: _theme.gold,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
+                    alignment: Alignment.center,
+                    child: Text(
+                      '${GameEngine.reviveCost} ♦ ile Devam Et',
+                      style: TextStyle(
+                        color: _theme.gold,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-            ],
+                const SizedBox(height: 10),
+              ],
             _ScaleTap(
               onTap: () {
                 if (_engine.gameOverCooldown <= 0) {
@@ -2711,6 +3035,7 @@ class _GameScreenState extends State<GameScreen>
             ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -2901,6 +3226,54 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
               ),
+              const SizedBox(height: 10),
+              // Quick Audio toggle button inside Pause Popup
+              _ScaleTap(
+                onTap: _toggleQuickAudio,
+                child: Container(
+                  width: double.infinity,
+                  height: 50,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: t.ink.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: t.ink.withValues(alpha: 0.09),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(
+                          (_sfxEnabled || _musicEnabled)
+                              ? Icons.volume_up_rounded
+                              : Icons.volume_off_rounded,
+                          key: ValueKey(_sfxEnabled || _musicEnabled),
+                          color: (_sfxEnabled || _musicEnabled)
+                              ? t.primary
+                              : t.ink.withValues(alpha: 0.45),
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          (_sfxEnabled || _musicEnabled)
+                              ? 'Ses ve Müzik Açık'
+                              : 'Ses ve Müzik Kapalı',
+                          style: TextStyle(
+                            color: t.ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      _cleanSwitch(t, _sfxEnabled || _musicEnabled),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 12),
               // Return to Main Menu (uses same persistence & menu transition as losing)
               _ScaleTap(
@@ -3069,21 +3442,18 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  /// Focused Settings & Pause sheet (ONLY real settings)
+  /// Focused Settings sheet (clean menu settings with separate audio & haptics controls)
   Future<void> _openSettingsSheet() async {
     setState(() => _pausedOverlay = true);
-    if (_engine.state == GameState.playing) {
-      NativeBridge.stopMusic();
-    }
 
     await showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
             final t = _theme;
-            final isPlaying = _engine.state == GameState.playing;
             return Container(
               decoration: BoxDecoration(
                 color: t.surface,
@@ -3091,175 +3461,152 @@ class _GameScreenState extends State<GameScreen>
                     const BorderRadius.vertical(top: Radius.circular(24)),
               ),
               padding: const EdgeInsets.fromLTRB(22, 16, 18, 28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        isPlaying ? 'Duraklatıldı' : 'Ayarlar',
-                        style: TextStyle(
-                          color: t.ink,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const Spacer(),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => Navigator.of(ctx).pop(),
-                        child: SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: Icon(
-                            Icons.close_rounded,
-                            color: t.ink.withValues(alpha: 0.65),
-                            size: 22,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  _settingsRow(
-                    t: t,
-                    title: 'Görünüm',
-                    subtitle: _isDarkMode ? 'Karanlık' : 'Aydınlık',
-                    trailing: _cleanSwitch(t, _isDarkMode),
-                    onTap: () {
-                      _toggleDarkMode();
-                      setSheetState(() {});
-                    },
-                  ),
-                  Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
-                  _settingsRow(
-                    t: t,
-                    title: 'Ses ve Müzik',
-                    subtitle: _muted ? 'Kapalı' : 'Açık',
-                    trailing: _cleanSwitch(t, !_muted),
-                    onTap: () {
-                      _toggleMute();
-                      setSheetState(() {});
-                    },
-                  ),
-                  Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
-                  _settingsRow(
-                    t: t,
-                    title: 'Eğitimi Tekrar Oyna',
-                    subtitle: '4 adımlı etkileşimli kontrol eğitimi',
-                    trailing: Icon(
-                      Icons.play_arrow_rounded,
-                      color: t.ink.withValues(alpha: 0.65),
-                      size: 22,
-                    ),
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      setState(() {
-                        _showTutorialPrompt = false;
-                      });
-                      _engine.startTutorial();
-                    },
-                  ),
-                  Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
-                  _settingsRow(
-                    t: t,
-                    title: 'Geliştirici Modu',
-                    subtitle: _engine.devMode
-                        ? 'Aktif · Kayıtlar korunuyor'
-                        : 'Şifreli test modu',
-                    trailing: _cleanSwitch(t, _engine.devMode),
-                    onTap: () async {
-                      if (_engine.devMode) {
-                        _exitDevMode();
-                        setSheetState(() {});
-                      } else {
-                        final ok = await _promptDevPassword(ctx);
-                        if (ok) {
-                          _enterDevMode();
-                          setSheetState(() {});
-                        }
-                      }
-                    },
-                  ),
-                  if (_engine.devMode) ...[
-                    Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
-                    _settingsRow(
-                      t: t,
-                      title: 'İlerlemeyi Sıfırla',
-                      subtitle: 'Ana oyun kayıtlarını seçerek sıfırla',
-                      trailing: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: t.danger.withValues(alpha: 0.13),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          'Seç',
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'Ayarlar',
                           style: TextStyle(
-                            color: t.danger,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      onTap: () async {
-                        await _openResetProgressDialog(ctx);
-                        setSheetState(() {});
-                      },
-                    ),
-                  ],
-                  if (isPlaying) ...[
-                    const SizedBox(height: 20),
-                    _ScaleTap(
-                      onTap: () => Navigator.of(ctx).pop(),
-                      child: Container(
-                        width: double.infinity,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: t.nodeBody,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Text(
-                          'DEVAM ET',
-                          style: TextStyle(
-                            color: Color(0xFFF7F5F0),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.8,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _ScaleTap(
-                      onTap: () {
-                        Navigator.of(ctx).pop();
-                        NativeBridge.stopMusic();
-                        setState(() {
-                          _engine.resetWorld(toMenu: true);
-                        });
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        height: 44,
-                        alignment: Alignment.center,
-                        child: Text(
-                          'Ana Ekrana Dön',
-                          style: TextStyle(
-                            color: t.ink.withValues(alpha: 0.65),
-                            fontSize: 13.5,
+                            color: t.ink,
+                            fontSize: 20,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
+                        const Spacer(),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => Navigator.of(ctx).pop(),
+                          child: SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Icon(
+                              Icons.close_rounded,
+                              color: t.ink.withValues(alpha: 0.65),
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 10),
+                    _settingsRow(
+                      t: t,
+                      title: 'Görünüm',
+                      subtitle: _isDarkMode ? 'Karanlık Tema' : 'Aydınlık Tema',
+                      trailing: _cleanSwitch(t, _isDarkMode),
+                      onTap: () {
+                        _toggleDarkMode();
+                        setSheetState(() {});
+                      },
+                    ),
+                    Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                    _settingsRow(
+                      t: t,
+                      title: 'Müzik',
+                      subtitle: _musicEnabled ? 'Açık' : 'Kapalı',
+                      trailing: _cleanSwitch(t, _musicEnabled),
+                      onTap: () {
+                        _toggleMusic();
+                        setSheetState(() {});
+                      },
+                    ),
+                    Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                    _settingsRow(
+                      t: t,
+                      title: 'Ses Efektleri',
+                      subtitle: _sfxEnabled ? 'Açık' : 'Kapalı',
+                      trailing: _cleanSwitch(t, _sfxEnabled),
+                      onTap: () {
+                        _toggleSfx();
+                        setSheetState(() {});
+                      },
+                    ),
+                    Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                    _settingsRow(
+                      t: t,
+                      title: 'Titreşim',
+                      subtitle: _hapticsEnabled ? 'Açık' : 'Kapalı',
+                      trailing: _cleanSwitch(t, _hapticsEnabled),
+                      onTap: () {
+                        _toggleHaptics();
+                        setSheetState(() {});
+                      },
+                    ),
+                    Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                    _settingsRow(
+                      t: t,
+                      title: 'Eğitimi Tekrar Oyna',
+                      subtitle: '4 adımlı etkileşimli kontrol eğitimi',
+                      trailing: Icon(
+                        Icons.play_arrow_rounded,
+                        color: t.ink.withValues(alpha: 0.65),
+                        size: 22,
+                      ),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        setState(() {
+                          _showTutorialPrompt = false;
+                        });
+                        _engine.startTutorial();
+                      },
+                    ),
+                    Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                    _settingsRow(
+                      t: t,
+                      title: 'Geliştirici Modu',
+                      subtitle: _engine.devMode
+                          ? 'Aktif · Kayıtlar korunuyor'
+                          : 'Şifreli test modu',
+                      trailing: _cleanSwitch(t, _engine.devMode),
+                      onTap: () async {
+                        if (_engine.devMode) {
+                          _exitDevMode();
+                          setSheetState(() {});
+                        } else {
+                          final ok = await _promptDevPassword(ctx);
+                          if (ok) {
+                            _enterDevMode();
+                            setSheetState(() {});
+                          }
+                        }
+                      },
+                    ),
+                    if (_engine.devMode) ...[
+                      Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                      _settingsRow(
+                        t: t,
+                        title: 'İlerlemeyi Sıfırla',
+                        subtitle: 'Ana oyun kayıtlarını seçerek sıfırla',
+                        trailing: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: t.danger.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            'Seç',
+                            style: TextStyle(
+                              color: t.danger,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        onTap: () async {
+                          await _openResetProgressDialog(ctx);
+                          setSheetState(() {});
+                        },
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             );
           },
@@ -3272,7 +3619,7 @@ class _GameScreenState extends State<GameScreen>
       _pausedOverlay = false;
       _lastElapsed = null;
     });
-    if (_engine.state == GameState.playing && !_muted) {
+    if (_engine.state == GameState.playing && _musicEnabled) {
       NativeBridge.startMusic();
     }
   }
