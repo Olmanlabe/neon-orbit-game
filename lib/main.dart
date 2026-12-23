@@ -414,6 +414,376 @@ class _GameScreenState extends State<GameScreen>
     return unlocked;
   }
 
+  Future<void> _applySelectiveReset({
+    required bool resetCurrency,
+    required bool resetCosmetics,
+    required bool resetAchievements,
+    required bool resetRecords,
+    required bool resetPromos,
+  }) async {
+    final p = _engine.profile;
+
+    if (resetCurrency) {
+      _engine.totalShards = 0;
+      await NativeBridge.setInt('total_shards', 0);
+    }
+
+    if (resetCosmetics) {
+      p.unlockedThemes = {0};
+      p.unlockedSkins = {0};
+      p.unlockedTrails = {0};
+      p.unlockedNodes = {0};
+      p.unlockedImpacts = {0};
+      p.selectedSkinIdx = 0;
+      p.selectedTrailIdx = 0;
+      p.selectedNodeIdx = 0;
+      p.selectedImpactIdx = 0;
+      _selectedThemeIdx = 0;
+      _snapThemeIdx = 0;
+      _snapSkinIdx = 0;
+      _snapTrailIdx = 0;
+      _snapNodeIdx = 0;
+      _snapImpactIdx = 0;
+      await NativeBridge.setString('unlocked_themes', '0');
+      await NativeBridge.setString('unlocked_skins', '0');
+      await NativeBridge.setString('unlocked_trails', '0');
+      await NativeBridge.setString('unlocked_nodes', '0');
+      await NativeBridge.setString('unlocked_impacts', '0');
+      await NativeBridge.setInt('theme_idx', 0);
+      await NativeBridge.setInt('selected_skin', 0);
+      await NativeBridge.setInt('selected_trail', 0);
+      await NativeBridge.setInt('selected_node', 0);
+      await NativeBridge.setInt('selected_impact', 0);
+    }
+
+    if (resetAchievements) {
+      p.unlockedBadges = {};
+      p.missionIndex = 0;
+      p.missionProgress = 0;
+      await NativeBridge.setString('unlocked_badges', '');
+      await NativeBridge.setInt('mission_idx', 0);
+      await NativeBridge.setInt('mission_prog', 0);
+    }
+
+    if (resetRecords) {
+      _engine.bestScore = 0;
+      _engine.dailyBest = 0;
+      _engine.sprintBest = 0;
+      _engine.bestHeight = 0.0;
+      p.totalGames = 0;
+      p.totalLaunches = 0;
+      p.totalShieldsSmashed = 0;
+      p.totalCloseCalls = 0;
+      p.allTimeMaxCombo = 0;
+      p.topScores = [];
+      await NativeBridge.setInt('best_score', 0);
+      await NativeBridge.setInt('daily_best_${GameEngine.todayDateKey}', 0);
+      await NativeBridge.setInt('sprint_best', 0);
+      await NativeBridge.setInt('best_height', 0);
+      await p.saveStats();
+    }
+
+    if (resetPromos) {
+      p.redeemedPromos = {};
+      await NativeBridge.setString('redeemed_promos', '');
+    }
+
+    if (!mounted) return;
+    setState(() {});
+    _hudTick.value++;
+    _frameTick.value++;
+    _blurCanvasTick.value++;
+    NativeBridge.playSound('shatter');
+    NativeBridge.hapticMedium();
+  }
+
+  Future<void> _openResetProgressDialog(BuildContext parentCtx) async {
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+
+    bool rCurrency = false;
+    bool rCosmetics = false;
+    bool rAchievements = false;
+    bool rRecords = false;
+    bool rPromos = false;
+    String? doneMsg;
+
+    await showGeneralDialog(
+      context: parentCtx,
+      barrierDismissible: true,
+      barrierLabel: 'İlerlemeyi Sıfırla',
+      barrierColor: Colors.black.withValues(alpha: _theme.isLight ? 0.34 : 0.64),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, __, ___) => const SizedBox.shrink(),
+      transitionBuilder: (ctx, anim, _, __) {
+        final fade = CurvedAnimation(parent: anim, curve: Curves.easeOut);
+        final scale = CurvedAnimation(
+          parent: anim,
+          curve: Curves.easeOutBack,
+          reverseCurve: Curves.easeInCubic,
+        );
+        final t = _theme;
+        return FadeTransition(
+          opacity: fade,
+          child: Center(
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.92, end: 1.0).animate(scale),
+              child: StatefulBuilder(
+                builder: (ctx, setDlgState) {
+                  final allSelected = rCurrency &&
+                      rCosmetics &&
+                      rAchievements &&
+                      rRecords &&
+                      rPromos;
+                  final anySelected = rCurrency ||
+                      rCosmetics ||
+                      rAchievements ||
+                      rRecords ||
+                      rPromos;
+
+                  Widget optionRow({
+                    required String title,
+                    required String subtitle,
+                    required bool value,
+                    required VoidCallback onTap,
+                    bool isAll = false,
+                  }) {
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        NativeBridge.hapticLight();
+                        setDlgState(() {
+                          doneMsg = null;
+                          onTap();
+                        });
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        child: Row(
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: value
+                                    ? (isAll ? t.danger : t.primary)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(7),
+                                border: Border.all(
+                                  color: value
+                                      ? (isAll ? t.danger : t.primary)
+                                      : t.ink.withValues(alpha: 0.28),
+                                  width: 1.6,
+                                ),
+                              ),
+                              child: value
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 15,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    style: TextStyle(
+                                      color: isAll ? t.danger : t.ink,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    subtitle,
+                                    style: TextStyle(
+                                      color: t.ink.withValues(alpha: 0.48),
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+
+                  return Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      width: MediaQuery.of(ctx).size.width - 44,
+                      constraints: const BoxConstraints(maxWidth: 365),
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                      decoration: BoxDecoration(
+                        color: t.surface,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: t.ink.withValues(alpha: 0.08),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                'İlerlemeyi Sıfırla',
+                                style: TextStyle(
+                                  color: t.ink,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Spacer(),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => Navigator.of(ctx).pop(),
+                                child: SizedBox(
+                                  width: 36,
+                                  height: 36,
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    color: t.ink.withValues(alpha: 0.6),
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Ana oyunda sıfırlamak istediğin kayıtları seç.',
+                            style: TextStyle(
+                              color: t.ink.withValues(alpha: 0.52),
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          optionRow(
+                            title: 'Sadece Para (Elmaslar)',
+                            subtitle: 'Elmas bakiyesini 0 yapar',
+                            value: rCurrency,
+                            onTap: () => rCurrency = !rCurrency,
+                          ),
+                          optionRow(
+                            title: 'Sadece Kozmetikler',
+                            subtitle: 'Tema, küre, kuyruk, düğüm ve efektleri kilitler',
+                            value: rCosmetics,
+                            onTap: () => rCosmetics = !rCosmetics,
+                          ),
+                          optionRow(
+                            title: 'Sadece Başarımlar',
+                            subtitle: 'Ustalık rozetlerini ve görev ilerlemesini siler',
+                            value: rAchievements,
+                            onTap: () => rAchievements = !rAchievements,
+                          ),
+                          optionRow(
+                            title: 'Sadece Rekorlar',
+                            subtitle: 'En iyi skorları ve kariyer istatistiklerini sıfırlar',
+                            value: rRecords,
+                            onTap: () => rRecords = !rRecords,
+                          ),
+                          optionRow(
+                            title: 'Promosyon Kodları',
+                            subtitle: 'Kullanılmış kodları tekrar kullanılabilir yapar',
+                            value: rPromos,
+                            onTap: () => rPromos = !rPromos,
+                          ),
+                          Divider(
+                            height: 14,
+                            color: t.ink.withValues(alpha: 0.10),
+                          ),
+                          optionRow(
+                            title: 'Bütün Oyunu Sıfırla',
+                            subtitle: 'Yukarıdaki tüm kayıtları tek seferde sıfırlar',
+                            value: allSelected,
+                            isAll: true,
+                            onTap: () {
+                              final next = !allSelected;
+                              rCurrency = next;
+                              rCosmetics = next;
+                              rAchievements = next;
+                              rRecords = next;
+                              rPromos = next;
+                            },
+                          ),
+                          if (doneMsg != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              doneMsg!,
+                              style: TextStyle(
+                                color: t.gold,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 14),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: !anySelected
+                                ? null
+                                : () async {
+                                    await _applySelectiveReset(
+                                      resetCurrency: rCurrency,
+                                      resetCosmetics: rCosmetics,
+                                      resetAchievements: rAchievements,
+                                      resetRecords: rRecords,
+                                      resetPromos: rPromos,
+                                    );
+                                    setDlgState(() {
+                                      rCurrency = false;
+                                      rCosmetics = false;
+                                      rAchievements = false;
+                                      rRecords = false;
+                                      rPromos = false;
+                                      doneMsg = 'Seçilen kayıtlar sıfırlandı.';
+                                    });
+                                  },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              width: double.infinity,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: anySelected
+                                    ? t.danger
+                                    : t.ink.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(23),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                'SEÇİLENLERİ SIFIRLA',
+                                style: TextStyle(
+                                  color: anySelected
+                                      ? Colors.white
+                                      : t.ink.withValues(alpha: 0.35),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _selectTheme(int idx) async {
     if (_engine.devMode) {
       if (!mounted) return;
@@ -1661,6 +2031,36 @@ class _GameScreenState extends State<GameScreen>
                       }
                     },
                   ),
+                  if (_engine.devMode) ...[
+                    Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                    _settingsRow(
+                      t: t,
+                      title: 'İlerlemeyi Sıfırla',
+                      subtitle: 'Ana oyun kayıtlarını seçerek sıfırla',
+                      trailing: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.danger.withValues(alpha: 0.13),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          'Seç',
+                          style: TextStyle(
+                            color: t.danger,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      onTap: () async {
+                        await _openResetProgressDialog(ctx);
+                        setSheetState(() {});
+                      },
+                    ),
+                  ],
                   if (isPlaying) ...[
                     const SizedBox(height: 20),
                     _ScaleTap(
