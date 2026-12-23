@@ -58,14 +58,33 @@ class _ShopScreenState extends State<ShopScreen>
   }
 
   bool get _isDev => widget.engine.devMode;
+  String? _pendingKey;
+
+  bool _confirmOrArmPurchase(String key) {
+    if (_pendingKey == key) {
+      _pendingKey = null;
+      return true;
+    }
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    setState(() {
+      _pendingKey = key;
+    });
+    return false;
+  }
 
   Future<void> _handleThemeTap(int idx) async {
     final unlocked =
         _isDev || widget.engine.profile.unlockedThemes.contains(idx);
     final cost = gameThemes[idx].cost;
-    if (!unlocked && widget.engine.totalShards < cost) {
-      NativeBridge.hapticLight();
-      return;
+    if (!unlocked) {
+      if (widget.engine.totalShards < cost) {
+        NativeBridge.hapticLight();
+        return;
+      }
+      if (!_confirmOrArmPurchase('theme_$idx')) return;
+    } else {
+      _pendingKey = null;
     }
     await widget.onSelectTheme(idx);
     if (!mounted) return;
@@ -79,11 +98,13 @@ class _ShopScreenState extends State<ShopScreen>
     final item = orbSkins[idx];
     final unlocked = _isDev || p.unlockedSkins.contains(idx);
     if (unlocked) {
+      _pendingKey = null;
       p.selectedSkinIdx = idx;
       if (!_isDev) await NativeBridge.setInt('selected_skin', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
     } else if (widget.engine.totalShards >= item.cost) {
+      if (!_confirmOrArmPurchase('skin_$idx')) return;
       widget.engine.totalShards -= item.cost;
       await NativeBridge.setInt('total_shards', widget.engine.totalShards);
       await p.saveUnlockSkin(idx);
@@ -104,11 +125,13 @@ class _ShopScreenState extends State<ShopScreen>
     final item = trailStyles[idx];
     final unlocked = _isDev || p.unlockedTrails.contains(idx);
     if (unlocked) {
+      _pendingKey = null;
       p.selectedTrailIdx = idx;
       if (!_isDev) await NativeBridge.setInt('selected_trail', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
     } else if (widget.engine.totalShards >= item.cost) {
+      if (!_confirmOrArmPurchase('trail_$idx')) return;
       widget.engine.totalShards -= item.cost;
       await NativeBridge.setInt('total_shards', widget.engine.totalShards);
       await p.saveUnlockTrail(idx);
@@ -129,11 +152,13 @@ class _ShopScreenState extends State<ShopScreen>
     final item = nodeStyles[idx];
     final unlocked = _isDev || p.unlockedNodes.contains(idx);
     if (unlocked) {
+      _pendingKey = null;
       p.selectedNodeIdx = idx;
       if (!_isDev) await NativeBridge.setInt('selected_node', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
     } else if (widget.engine.totalShards >= item.cost) {
+      if (!_confirmOrArmPurchase('node_$idx')) return;
       widget.engine.totalShards -= item.cost;
       await NativeBridge.setInt('total_shards', widget.engine.totalShards);
       await p.saveUnlockNode(idx);
@@ -154,11 +179,13 @@ class _ShopScreenState extends State<ShopScreen>
     final item = impactStyles[idx];
     final unlocked = _isDev || p.unlockedImpacts.contains(idx);
     if (unlocked) {
+      _pendingKey = null;
       p.selectedImpactIdx = idx;
       if (!_isDev) await NativeBridge.setInt('selected_impact', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
     } else if (widget.engine.totalShards >= item.cost) {
+      if (!_confirmOrArmPurchase('impact_$idx')) return;
       widget.engine.totalShards -= item.cost;
       await NativeBridge.setInt('total_shards', widget.engine.totalShards);
       await p.saveUnlockImpact(idx);
@@ -557,7 +584,10 @@ class _ShopScreenState extends State<ShopScreen>
                                 if (_category == idx) return;
                                 NativeBridge.playSound('shard');
                                 NativeBridge.hapticLight();
-                                setState(() => _category = idx);
+                                setState(() {
+                                  _category = idx;
+                                  _pendingKey = null;
+                                });
                               },
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -595,16 +625,67 @@ class _ShopScreenState extends State<ShopScreen>
                 ),
               ),
 
-              // 2-Column Tactile Shop Grid with smooth category transitions
+              // 2-Column Tactile Shop Grid with smooth category transitions + confirm toast
               Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeIn,
-                  child: KeyedSubtree(
-                    key: ValueKey(_category),
-                    child: _buildGrid(t),
-                  ),
+                child: Stack(
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeIn,
+                      child: KeyedSubtree(
+                        key: ValueKey(_category),
+                        child: _buildGrid(t),
+                      ),
+                    ),
+                    // Subtle floating "Satın almak için tekrar tıkla" pill
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 16,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: AnimatedSlide(
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOutCubic,
+                            offset: _pendingKey != null
+                                ? Offset.zero
+                                : const Offset(0, 0.8),
+                            child: AnimatedOpacity(
+                              duration: const Duration(milliseconds: 180),
+                              opacity: _pendingKey != null ? 1.0 : 0.0,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: t.nodeBody,
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.25),
+                                      blurRadius: 14,
+                                      offset: const Offset(0, 5),
+                                    ),
+                                  ],
+                                ),
+                                child: Text(
+                                  'Satın almak için tekrar tıkla',
+                                  style: TextStyle(
+                                    color: t.gold,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -630,7 +711,7 @@ class _ShopScreenState extends State<ShopScreen>
     }
 
     return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 60),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         crossAxisSpacing: 12,
@@ -651,6 +732,7 @@ class _ShopScreenState extends State<ShopScreen>
             isLuxury: pal.cost >= 800,
             unlocked: unlocked,
             selected: selected,
+            confirming: _pendingKey == 'theme_$i',
             preview: ThemeScenePreview(
               pal: pal,
               anim: _previewCtrl,
@@ -669,6 +751,7 @@ class _ShopScreenState extends State<ShopScreen>
             isLuxury: s.cost >= 750,
             unlocked: _isDev || p.unlockedSkins.contains(i),
             selected: p.selectedSkinIdx == i,
+            confirming: _pendingKey == 'skin_$i',
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
@@ -687,6 +770,7 @@ class _ShopScreenState extends State<ShopScreen>
             isLuxury: tr.cost >= 720,
             unlocked: _isDev || p.unlockedTrails.contains(i),
             selected: p.selectedTrailIdx == i,
+            confirming: _pendingKey == 'trail_$i',
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
@@ -705,6 +789,7 @@ class _ShopScreenState extends State<ShopScreen>
             isLuxury: ns.cost >= 800,
             unlocked: _isDev || p.unlockedNodes.contains(i),
             selected: p.selectedNodeIdx == i,
+            confirming: _pendingKey == 'node_$i',
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
@@ -723,6 +808,7 @@ class _ShopScreenState extends State<ShopScreen>
             isLuxury: imp.cost >= 750,
             unlocked: _isDev || p.unlockedImpacts.contains(i),
             selected: p.selectedImpactIdx == i,
+            confirming: _pendingKey == 'impact_$i',
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
@@ -744,6 +830,7 @@ class _ShopScreenState extends State<ShopScreen>
     required bool isLuxury,
     required bool unlocked,
     required bool selected,
+    required bool confirming,
     required Widget preview,
     required VoidCallback onTap,
   }) {
@@ -754,22 +841,24 @@ class _ShopScreenState extends State<ShopScreen>
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.fromLTRB(12, 14, 12, 11),
         decoration: BoxDecoration(
-          color: t.surface.withValues(alpha: selected ? 1.0 : 0.84),
+          color: t.surface.withValues(alpha: selected || confirming ? 1.0 : 0.84),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected
-                ? t.ink
-                : (isLuxury
-                    ? t.gold.withValues(alpha: 0.36)
-                    : t.ink.withValues(alpha: 0.08)),
-            width: selected ? 1.6 : 1.0,
+            color: confirming
+                ? t.gold
+                : (selected
+                    ? t.ink
+                    : (isLuxury
+                        ? t.gold.withValues(alpha: 0.36)
+                        : t.ink.withValues(alpha: 0.08))),
+            width: confirming || selected ? 1.6 : 1.0,
           ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(
-                alpha: t.isLight ? (selected ? 0.08 : 0.04) : 0.28,
+                alpha: t.isLight ? (selected || confirming ? 0.08 : 0.04) : 0.28,
               ),
-              blurRadius: selected ? 16 : 10,
+              blurRadius: selected || confirming ? 16 : 10,
               offset: const Offset(0, 4),
             ),
           ],
@@ -817,32 +906,39 @@ class _ShopScreenState extends State<ShopScreen>
                   ],
                 ),
                 // Clean tactile footer CTA
-                Container(
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
                   height: 31,
                   width: double.infinity,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: selected
-                        ? t.nodeBody
-                        : (unlocked
-                            ? t.ink.withValues(alpha: 0.06)
-                            : (canAfford
-                                ? t.gold.withValues(alpha: 0.17)
-                                : t.ink.withValues(alpha: 0.04))),
+                    color: confirming
+                        ? t.gold
+                        : (selected
+                            ? t.nodeBody
+                            : (unlocked
+                                ? t.ink.withValues(alpha: 0.06)
+                                : (canAfford
+                                    ? t.gold.withValues(alpha: 0.17)
+                                    : t.ink.withValues(alpha: 0.04)))),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    selected
-                        ? 'Seçili'
-                        : (unlocked ? 'Kullan' : '$cost ♦'),
+                    confirming
+                        ? 'Tekrar tıkla'
+                        : (selected
+                            ? 'Seçili'
+                            : (unlocked ? 'Kullan' : '$cost ♦')),
                     style: TextStyle(
-                      color: selected
-                          ? const Color(0xFFF7F5F0)
-                          : (unlocked
-                              ? t.ink.withValues(alpha: 0.78)
-                              : (canAfford
-                                  ? t.gold
-                                  : t.ink.withValues(alpha: 0.4))),
+                      color: confirming
+                          ? Colors.white
+                          : (selected
+                              ? const Color(0xFFF7F5F0)
+                              : (unlocked
+                                  ? t.ink.withValues(alpha: 0.78)
+                                  : (canAfford
+                                      ? t.gold
+                                      : t.ink.withValues(alpha: 0.4)))),
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
