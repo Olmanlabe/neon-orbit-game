@@ -152,13 +152,18 @@ class MainActivity : FlutterActivity() {
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
 
+            // Warm C-major-9 / A-minor-9 porcelain ambient progression
             val bassNotes = doubleArrayOf(
-                65.41, 65.41, 77.78, 65.41,
-                87.31, 87.31, 98.00, 77.78
+                65.41, 65.41, 82.41, 73.42,
+                55.00, 55.00, 65.41, 73.42
+            )
+            val padThirds = doubleArrayOf(
+                164.81, 164.81, 196.00, 196.00,
+                130.81, 130.81, 164.81, 174.61
             )
             val arpNotes = doubleArrayOf(
-                261.63, 311.13, 392.00, 523.25,
-                349.23, 392.00, 466.16, 587.33
+                261.63, 329.63, 392.00, 493.88,
+                329.63, 392.00, 523.25, 587.33
             )
             val rng = Random(7)
             var step = 0
@@ -167,34 +172,40 @@ class MainActivity : FlutterActivity() {
                 val buf = ShortArray(bufferSamples)
                 while (musicPlaying.get()) {
                     val bassFreq = bassNotes[step % bassNotes.size]
+                    val padFreq = padThirds[step % padThirds.size]
                     val arpFreq = arpNotes[step % arpNotes.size]
                     val intensity = musicIntensity.get()
                     val baseVol = when (intensity) {
-                        0 -> 0.072
+                        0 -> 0.075
                         1 -> 0.095
-                        else -> 0.115
+                        else -> 0.112
                     }
 
                     for (i in 0 until bufferSamples) {
                         val t = i.toDouble() / sampleRate
                         val progress = i.toDouble() / bufferSamples
-                        val bassEnv = exp(-progress * 3.8)
-                        var s = (sin(2.0 * PI * bassFreq * t) * 0.72 +
-                                sin(2.0 * PI * bassFreq * 2.0 * t) * 0.28) * bassEnv
+                        val attack = (progress * 18.0).coerceAtMost(1.0)
+                        val bassEnv = attack * exp(-progress * 3.1)
+                        // Warm sub-bass + soft Rhodes harmonic pad
+                        var s = (sin(2.0 * PI * bassFreq * t) * 0.68 +
+                                sin(2.0 * PI * bassFreq * 2.0 * t) * 0.22 +
+                                sin(2.0 * PI * padFreq * t) * 0.18) * bassEnv
 
-                        // Layer 2 (Combo 3-4+): bright melodic synth arpeggio
+                        // Layer 2 (Combo 3-4+): crystal harp plucked arpeggio
                         if (intensity >= 1) {
-                            val arpEnv = exp(-progress * 6.5)
-                            s += sin(2.0 * PI * arpFreq * t) * 0.34 * arpEnv
+                            val arpEnv = attack * exp(-progress * 5.8)
+                            s += (sin(2.0 * PI * arpFreq * t) * 0.30 +
+                                    sin(2.0 * PI * arpFreq * 2.0 * t) * 0.10) * arpEnv
                         }
 
-                        // Layer 3 (Combo 5+ / Fever): crisp hi-hat tick + octave shimmer
+                        // Layer 3 (Combo 5+ / Fever): silky brushed shimmer + octave crystalline bell
                         if (intensity >= 2) {
-                            val hatEnv = exp(-progress * 26.0)
+                            val hatEnv = exp(-progress * 28.0)
                             val noise = (rng.nextDouble() * 2.0 - 1.0)
-                            s += noise * 0.16 * hatEnv
-                            val highEnv = exp(-progress * 8.0)
-                            s += sin(2.0 * PI * arpFreq * 2.0 * t) * 0.22 * highEnv
+                            s += noise * 0.11 * hatEnv
+                            val highEnv = attack * exp(-progress * 7.2)
+                            s += (sin(2.0 * PI * arpFreq * 2.0 * t) * 0.19 +
+                                    sin(2.0 * PI * arpFreq * 3.0 * t) * 0.06) * highEnv
                         }
 
                         buf[i] = (s * baseVol * Short.MAX_VALUE)
@@ -228,34 +239,40 @@ class MainActivity : FlutterActivity() {
             try {
                 val samples = when (type) {
                     "tick" -> {
-                        // Mechanical watch-wind slingshot tension tick (pitch rises with step 1..9)
-                        val freq = 420.0 + (combo.coerceIn(0, 9) * 65.0)
-                        generateSweep(freq, freq * 1.15, 0.024, 0.16)
+                        // Tactile warm bowstring tension pluck rising smoothly with pull step
+                        val freq = 340.0 + (combo.coerceIn(0, 9) * 52.0)
+                        generateCrystalTone(freq, freq * 1.5, 0.028, 0.14)
                     }
-                    "launch" -> generateSweep(260.0, 560.0, 0.065, 0.25)
-                    "land" -> generateSweep(190.0, 110.0, 0.075, 0.28)
+                    "launch" -> generateSweep(240.0, 590.0, 0.075, 0.23)
+                    "land" -> generateCrystalTone(215.0, 322.5, 0.085, 0.25)
                     "perfect" -> {
+                        // Ascending major pentatonic crystal marimba + fifth harmonic
                         val scale = doubleArrayOf(
                             523.25, 587.33, 659.25, 783.99, 880.00,
                             1046.50, 1174.66, 1318.51, 1567.98
                         )
                         val idx = (combo - 1).coerceIn(0, scale.size - 1)
                         val freq = scale[idx]
-                        generateChime(freq, freq * 1.5, 0.14, 0.30)
+                        generateCrystalTone(freq, freq * 1.5, 0.20, 0.30)
                     }
-                    "bumper" -> generateChime(660.0, 990.0, 0.11, 0.30)
-                    "portal" -> generateArpeggio(doubleArrayOf(392.0, 587.33, 880.0, 1174.66), 0.22, 0.30)
-                    "shatter" -> generateNoiseBurst(0.14, 0.30)
-                    "shard" -> generateSweep(1200.0, 1850.0, 0.06, 0.22)
-                    "powerup" -> generateArpeggio(doubleArrayOf(523.25, 783.99, 1046.50), 0.18, 0.30)
-                    "shield_save" -> generateSweep(700.0, 280.0, 0.14, 0.32)
-                    "revive" -> generateArpeggio(doubleArrayOf(440.0, 554.37, 659.25, 880.0), 0.28, 0.32)
-                    "mission" -> generateArpeggio(doubleArrayOf(659.25, 880.0, 1318.51), 0.25, 0.30)
-                    "fever" -> generateArpeggio(doubleArrayOf(523.25, 659.25, 783.99, 1046.50), 0.24, 0.32)
-                    "smash" -> generateSweep(380.0, 95.0, 0.11, 0.32)
-                    "unlock" -> generateArpeggio(doubleArrayOf(587.33, 783.99, 1174.66), 0.22, 0.28)
-                    "gameover" -> generateSweep(300.0, 75.0, 0.30, 0.34)
-                    else -> generateSweep(440.0, 440.0, 0.05, 0.2)
+                    "treasure" -> generateArpeggio(
+                        doubleArrayOf(523.25, 659.25, 783.99, 1046.50, 1318.51),
+                        0.34,
+                        0.32
+                    )
+                    "bumper" -> generateCrystalTone(659.25, 987.77, 0.13, 0.28)
+                    "portal" -> generateArpeggio(doubleArrayOf(392.0, 587.33, 880.0, 1174.66), 0.24, 0.29)
+                    "shatter" -> generateNoiseBurst(0.14, 0.28)
+                    "shard" -> generateCrystalTone(1318.51, 1975.53, 0.09, 0.21)
+                    "powerup" -> generateArpeggio(doubleArrayOf(523.25, 783.99, 1046.50), 0.20, 0.29)
+                    "shield_save" -> generateSweep(680.0, 290.0, 0.14, 0.30)
+                    "revive" -> generateArpeggio(doubleArrayOf(440.0, 554.37, 659.25, 880.0), 0.30, 0.30)
+                    "mission" -> generateArpeggio(doubleArrayOf(659.25, 880.0, 1318.51), 0.26, 0.29)
+                    "fever" -> generateArpeggio(doubleArrayOf(523.25, 659.25, 783.99, 1046.50), 0.26, 0.31)
+                    "smash" -> generateSweep(360.0, 92.0, 0.11, 0.30)
+                    "unlock" -> generateArpeggio(doubleArrayOf(587.33, 783.99, 1174.66), 0.24, 0.28)
+                    "gameover" -> generateSweep(290.0, 72.0, 0.32, 0.32)
+                    else -> generateCrystalTone(440.0, 660.0, 0.06, 0.18)
                 }
                 playPcm(samples)
             } catch (_: Throwable) {
@@ -270,9 +287,11 @@ class MainActivity : FlutterActivity() {
         for (i in 0 until count) {
             val t = i.toDouble() / sampleRate
             val progress = i.toDouble() / count
-            val env = exp(-progress * 6.5)
-            val crinkle = (rng.nextDouble() * 2.0 - 1.0) * 0.65 +
-                    sin(2.0 * PI * 1950.0 * t) * 0.35
+            val attack = (progress * 30.0).coerceAtMost(1.0)
+            val env = attack * exp(-progress * 6.5)
+            val crinkle = (rng.nextDouble() * 2.0 - 1.0) * 0.58 +
+                    sin(2.0 * PI * 2150.0 * t) * 0.27 +
+                    sin(2.0 * PI * 3200.0 * t) * 0.15
             val s = crinkle * env * volume
             buf[i] = (s * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
@@ -285,23 +304,29 @@ class MainActivity : FlutterActivity() {
         var phase = 0.0
         for (i in 0 until count) {
             val t = i.toDouble() / count
+            val attack = (t * 24.0).coerceAtMost(1.0)
             val freq = startFreq + (endFreq - startFreq) * t
             phase += 2.0 * PI * freq / sampleRate
-            val env = exp(-t * 4.2) * (1.0 - t * 0.2)
-            val s = sin(phase) * env * volume
+            val env = attack * exp(-t * 4.0) * (1.0 - t * 0.18)
+            val s = (sin(phase) * 0.78 + sin(phase * 2.0) * 0.22) * env * volume
             buf[i] = (s * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return buf
     }
 
-    private fun generateChime(freq1: Double, freq2: Double, durationSec: Double, volume: Double): ShortArray {
+    /// Warm porcelain/crystal marimba tone with soft 4ms attack and 3-harmonic resonance
+    private fun generateCrystalTone(freq1: Double, freq2: Double, durationSec: Double, volume: Double): ShortArray {
         val count = (sampleRate * durationSec).toInt()
         val buf = ShortArray(count)
         for (i in 0 until count) {
             val t = i.toDouble() / sampleRate
             val progress = i.toDouble() / count
-            val env = exp(-progress * 5.0)
-            val s = (0.7 * sin(2.0 * PI * freq1 * t) + 0.3 * sin(2.0 * PI * freq2 * t)) * env * volume
+            val attack = (i / (sampleRate * 0.004)).coerceAtMost(1.0)
+            val env = attack * exp(-progress * 4.8)
+            val shimmerEnv = attack * exp(-progress * 9.5)
+            val s = (0.62 * sin(2.0 * PI * freq1 * t) +
+                    0.26 * sin(2.0 * PI * freq2 * t) +
+                    0.12 * sin(2.0 * PI * freq1 * 3.0 * t) * shimmerEnv) * env * volume
             buf[i] = (s * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return buf
@@ -310,13 +335,23 @@ class MainActivity : FlutterActivity() {
     private fun generateArpeggio(freqs: DoubleArray, durationSec: Double, volume: Double): ShortArray {
         val count = (sampleRate * durationSec).toInt()
         val buf = ShortArray(count)
-        val step = count / freqs.size
+        val step = (count / freqs.size).coerceAtLeast(1)
         for (i in 0 until count) {
             val t = i.toDouble() / sampleRate
-            val fIdx = (i / step).coerceIn(0, freqs.size - 1)
-            val localProgress = (i % step).toDouble() / step
-            val env = exp(-localProgress * 3.5)
-            val s = sin(2.0 * PI * freqs[fIdx] * t) * env * volume
+            var mix = 0.0
+            // Overlapping harp resonance so previous notes ring softly into the next
+            for (n in freqs.indices) {
+                val startSample = n * step
+                if (i >= startSample) {
+                    val localSec = (i - startSample).toDouble() / sampleRate
+                    val attack = (localSec / 0.004).coerceAtMost(1.0)
+                    val decay = exp(-localSec * 9.5)
+                    val f = freqs[n]
+                    mix += (0.72 * sin(2.0 * PI * f * t) +
+                            0.20 * sin(2.0 * PI * f * 2.0 * t)) * attack * decay
+                }
+            }
+            val s = mix * volume * 0.72
             buf[i] = (s * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return buf

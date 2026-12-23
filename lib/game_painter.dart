@@ -717,7 +717,7 @@ class GamePainter extends CustomPainter {
     }
 
     Color ringAccent = theme.accent;
-    if (node.type == NodeType.boss) {
+    if (node.type == NodeType.boss || node.type == NodeType.treasure) {
       ringAccent = theme.gold;
     } else if (node.type == NodeType.gravity) {
       ringAccent = const Color(0xFF7C5CFC);
@@ -725,6 +725,17 @@ class GamePainter extends CustomPainter {
       ringAccent = theme.primary;
     } else if (node.type == NodeType.timed) {
       ringAccent = const Color(0xFFE86A24);
+    }
+
+    if (node.type == NodeType.treasure && !node.visited) {
+      final glowPulse = 0.78 + 0.22 * sin(engine.time * 4.5);
+      _drawSoftGlow(
+        canvas,
+        center,
+        capR * 1.48,
+        theme.gold,
+        0.34 * glowPulse,
+      );
     }
 
     if (node.type == NodeType.gravity) {

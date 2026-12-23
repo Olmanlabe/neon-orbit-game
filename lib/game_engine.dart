@@ -8,7 +8,7 @@ enum GameState { menu, playing, gameOver }
 
 enum GameMode { classic, daily, sprint, zen }
 
-enum NodeType { normal, timed, reverse, gravity, boss }
+enum NodeType { normal, timed, reverse, gravity, boss, treasure }
 
 enum PowerUpType { magnet, shield, slowMo }
 
@@ -751,6 +751,8 @@ class GameEngine {
     if (!isZen) {
       if (idx % 25 == 0) {
         type = NodeType.boss;
+      } else if (idx >= 12 && idx % 13 == 0) {
+        type = NodeType.treasure;
       } else if (idx >= 15 && _rng.nextDouble() < 0.16) {
         type = NodeType.gravity;
       } else if (idx >= 12 && _rng.nextDouble() < 0.16) {
@@ -764,6 +766,7 @@ class GameEngine {
 
     double capR = (45.0 - difficulty * 11.0).clamp(32.0, 46.0);
     if (type == NodeType.boss) capR = 52.0;
+    if (type == NodeType.treasure) capR = 49.0;
     final perfR = capR * 0.40;
     final orbR = capR * 0.82;
     double orbSpd = 2.9 + difficulty * 1.85;
@@ -772,6 +775,7 @@ class GameEngine {
     double moveAmp = 0;
     double moveSpd = 0;
     if (type != NodeType.boss &&
+        type != NodeType.treasure &&
         idx >= 5 &&
         _rng.nextDouble() < (0.24 + difficulty * 0.42)) {
       final roomLeft = newX - 58.0;
@@ -791,7 +795,7 @@ class GameEngine {
     final shields = <double>[];
     double shieldSweep = 0.85;
     double shieldRot = 0.0;
-    if (!isZen) {
+    if (!isZen && type != NodeType.treasure) {
       if (type == NodeType.boss) {
         final startA = _rng.nextDouble() * 2 * pi;
         shields.add(startA);
@@ -1750,6 +1754,36 @@ class GameEngine {
         y: node.y + 58,
         color: theme.gold,
         fontSize: 20,
+      ));
+    } else if (node.type == NodeType.treasure && !wasVisited) {
+      final trPts = 50 * mult;
+      score += trPts;
+      NativeBridge.playSound('treasure');
+      NativeBridge.hapticMedium();
+      _spawnBurst(node.x, node.y, theme.gold, 28, speed: 250);
+      shockwaves.add(Shockwave(
+        x: node.x,
+        y: node.y,
+        maxRadius: capR * 2.5,
+        maxLife: 0.72,
+        color: theme.gold,
+      ));
+      // Scatter 6 collectible golden crystals around the orbit & upper arc
+      for (int k = 0; k < 6; k++) {
+        final a = k * (2 * pi / 6) + 0.25;
+        final distR = node.orbitRadius + (k.isEven ? 14.0 : 34.0);
+        final sx = (node.x + cos(a) * distR)
+            .clamp(wallMargin + 22.0, logicalWidth - wallMargin - 22.0);
+        final sy = node.y + sin(a) * distR;
+        shards.add(EnergyShard(x: sx, y: sy, phase: k * 0.7));
+      }
+      floatingTexts.add(FloatingText(
+        text: 'HAZİNE DÜĞÜMÜ! +$trPts',
+        x: logicalWidth / 2,
+        y: node.y + 62,
+        color: theme.gold,
+        fontSize: 19,
+        maxLife: 1.2,
       ));
     }
 

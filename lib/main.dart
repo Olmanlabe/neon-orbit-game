@@ -67,6 +67,18 @@ class _GameScreenState extends State<GameScreen>
   bool _tutorialDone = true;
   bool _showTutorialPrompt = false;
   bool _sharingCard = false;
+  int _dailyStreak = 0;
+  int _pendingStreakDay = 0;
+  int _pendingStreakReward = 0;
+  bool _showDailyReward = false;
+
+  static String _isoDate(DateTime dt) =>
+      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+
+  static int _rewardForDay(int day) {
+    const rewards = [15, 20, 25, 30, 40, 50, 60];
+    return rewards[(day - 1).clamp(0, rewards.length - 1)];
+  }
 
   GameTheme get _theme => gameThemes[_selectedThemeIdx].resolved(_isDarkMode);
 
@@ -122,7 +134,20 @@ class _GameScreenState extends State<GameScreen>
     final darkMode = await NativeBridge.getBool('dark_mode');
     final muted = await NativeBridge.getBool('muted');
     final tutDone = await NativeBridge.getBool('tutorial_done');
+    final savedStreak = await NativeBridge.getInt('daily_streak');
+    final lastDate = await NativeBridge.getString('last_streak_date');
     await _engine.profile.load();
+
+    final now = DateTime.now();
+    final today = _isoDate(now);
+    final yesterday = _isoDate(now.subtract(const Duration(days: 1)));
+    int pendingDay = 0;
+    int pendingReward = 0;
+    if (lastDate != today) {
+      pendingDay = (lastDate == yesterday) ? (savedStreak + 1) : 1;
+      pendingReward = _rewardForDay(pendingDay);
+    }
+
     if (!mounted) return;
     setState(() {
       _engine.bestScore = best;
@@ -134,6 +159,9 @@ class _GameScreenState extends State<GameScreen>
       _isDarkMode = darkMode;
       _muted = muted;
       _tutorialDone = tutDone;
+      _dailyStreak = savedStreak;
+      _pendingStreakDay = pendingDay;
+      _pendingStreakReward = pendingReward;
       NativeBridge.muted = muted;
     });
     _hudTick.value++;
@@ -1369,6 +1397,13 @@ class _GameScreenState extends State<GameScreen>
           if (_showTutorialPrompt && !_showIntro && _engine.state == GameState.menu)
             _buildTutorialPromptOverlay(),
 
+          // Minimalist Daily Streak Reward card (shown once per day when tutorial is already done)
+          if (_showDailyReward &&
+              !_showTutorialPrompt &&
+              !_showIntro &&
+              _engine.state == GameState.menu)
+            _buildDailyRewardOverlay(),
+
           // Cinematic Launch Intro
           if (_showIntro)
             LaunchIntroOverlay(
@@ -1385,12 +1420,159 @@ class _GameScreenState extends State<GameScreen>
                     _showIntro = false;
                     if (!_tutorialDone) {
                       _showTutorialPrompt = true;
+                    } else if (_pendingStreakDay > 0) {
+                      _showDailyReward = true;
                     }
                   });
                 }
               },
             ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _claimDailyReward() async {
+    final day = _pendingStreakDay;
+    final reward = _pendingStreakReward;
+    if (day <= 0 || reward <= 0) return;
+    _dailyStreak = day;
+    _pendingStreakDay = 0;
+    _pendingStreakReward = 0;
+    _engine.totalShards += reward;
+    await NativeBridge.setInt('total_shards', _engine.totalShards);
+    await NativeBridge.setInt('daily_streak', _dailyStreak);
+    await NativeBridge.setString('last_streak_date', _isoDate(DateTime.now()));
+    NativeBridge.playSound('treasure');
+    NativeBridge.hapticMedium();
+    if (!mounted) return;
+    setState(() {
+      _showDailyReward = false;
+    });
+    _hudTick.value++;
+  }
+
+  Widget _buildDailyRewardOverlay() {
+    final t = _theme;
+    final day = _pendingStreakDay;
+    final reward = _pendingStreakReward;
+    final capped = day.clamp(1, 7);
+
+    return Container(
+      color: Colors.black.withValues(alpha: t.isLight ? 0.28 : 0.56),
+      alignment: Alignment.center,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 28),
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+        decoration: BoxDecoration(
+          color: t.surface.withValues(alpha: 0.97),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: t.gold.withValues(alpha: 0.35)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: t.isLight ? 0.14 : 0.48),
+              blurRadius: 32,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.local_fire_department_rounded, color: t.gold, size: 34),
+            const SizedBox(height: 8),
+            Text(
+              '$day. Gün Serisi',
+              style: TextStyle(
+                color: t.ink,
+                fontSize: 21,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Her gün geri dön, ödülün büyüsün.',
+              style: TextStyle(
+                color: t.ink.withValues(alpha: 0.55),
+                fontSize: 12.5,
+              ),
+            ),
+            const SizedBox(height: 16),
+            // 7-day subtle progress dots
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(7, (i) {
+                final d = i + 1;
+                final active = d <= capped;
+                final isToday = d == capped;
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: isToday ? 28 : 22,
+                  height: isToday ? 28 : 22,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isToday
+                        ? t.gold
+                        : (active
+                            ? t.gold.withValues(alpha: 0.22)
+                            : t.ink.withValues(alpha: 0.06)),
+                  ),
+                  child: Text(
+                    '$d',
+                    style: TextStyle(
+                      color: isToday
+                          ? Colors.white
+                          : (active
+                              ? t.gold
+                              : t.ink.withValues(alpha: 0.35)),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.diamond_rounded, color: t.gold, size: 22),
+                const SizedBox(width: 6),
+                Text(
+                  '+$reward',
+                  style: TextStyle(
+                    color: t.ink,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w300,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            _ScaleTap(
+              onTap: _claimDailyReward,
+              child: Container(
+                width: double.infinity,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: t.nodeBody,
+                  borderRadius: BorderRadius.circular(25),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'ÖDÜLÜ AL',
+                  style: TextStyle(
+                    color: Color(0xFFF7F5F0),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2.0,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
