@@ -200,13 +200,17 @@ class _IntroFxPainter extends CustomPainter {
     final sparkIn = Curves.easeOut.transform(_iv(0.06, 0.16));
     final sparkFade = 1.0 - Curves.easeIn.transform(_iv(0.18, 0.34));
     if (sparkIn > 0 && sparkFade > 0) {
-      final sr = 6.0 + sparkIn * 24.0;
+      final sr = (6.0 + sparkIn * 24.0) * 2.2;
       canvas.drawCircle(
         center,
-        sr * 1.8,
+        sr,
         Paint()
-          ..color = primary.withValues(alpha: 0.45 * sparkFade)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
+          ..shader = RadialGradient(
+            colors: [
+              primary.withValues(alpha: 0.55 * sparkFade),
+              primary.withValues(alpha: 0.0),
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: sr)),
       );
       canvas.drawCircle(
         center,
@@ -230,10 +234,9 @@ class _IntroFxPainter extends CustomPainter {
         2 * pi * ringDraw,
         false,
         Paint()
-          ..color = accent.withValues(alpha: 0.35 * ringFade)
+          ..color = accent.withValues(alpha: 0.22 * ringFade)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 6.0
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+          ..strokeWidth = 8.0,
       );
       // Crisp brushed-gold ring
       canvas.drawArc(
@@ -280,20 +283,25 @@ class _IntroFxPainter extends CustomPainter {
         }
         final ox = cx + cos(headAngle) * baseR;
         final oy = cy + sin(headAngle) * baseR;
+        final orbPt = Offset(ox, oy);
         canvas.drawCircle(
-          Offset(ox, oy),
-          14.0,
+          orbPt,
+          18.0,
           Paint()
-            ..color = primary.withValues(alpha: 0.55 * orbAlpha)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+            ..shader = RadialGradient(
+              colors: [
+                primary.withValues(alpha: 0.60 * orbAlpha),
+                primary.withValues(alpha: 0.0),
+              ],
+            ).createShader(Rect.fromCircle(center: orbPt, radius: 18.0)),
         );
         canvas.drawCircle(
-          Offset(ox, oy),
+          orbPt,
           7.0,
           Paint()..color = primary.withValues(alpha: orbAlpha),
         );
         canvas.drawCircle(
-          Offset(ox, oy),
+          orbPt,
           3.4,
           Paint()..color = Colors.white.withValues(alpha: orbAlpha),
         );

@@ -9,7 +9,36 @@ class GamePainter extends CustomPainter {
   final GameTheme theme;
   final Random _shakeRng = Random(42);
 
-  GamePainter({required this.engine, required this.theme});
+  GamePainter({
+    required this.engine,
+    required this.theme,
+    super.repaint,
+  });
+
+  /// Fast zero-offscreen-pass soft radial glow / drop shadow replacement for MaskFilter.blur.
+  void _drawSoftGlow(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    Color color,
+    double alpha,
+  ) {
+    if (radius <= 0.5 || alpha <= 0.005) return;
+    final a = alpha.clamp(0.0, 1.0);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          stops: const [0.0, 0.5, 1.0],
+          colors: [
+            color.withValues(alpha: a),
+            color.withValues(alpha: a * 0.42),
+            color.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -160,10 +189,9 @@ class GamePainter extends CustomPainter {
         pNode,
         pOrb,
         Paint()
-          ..color = theme.primary.withValues(alpha: a * 0.28)
-          ..strokeWidth = 5.0 * scale
-          ..strokeCap = StrokeCap.round
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * scale),
+          ..color = theme.primary.withValues(alpha: a * 0.22)
+          ..strokeWidth = 6.5 * scale
+          ..strokeCap = StrokeCap.round,
       );
       canvas.drawLine(
         pNode,
@@ -284,14 +312,21 @@ class GamePainter extends CustomPainter {
                   scale;
           path.lineTo(x, y);
         }
+        final bandColor = band == 0 ? theme.primary : theme.secondary;
+        final baseAlpha = theme.isLight ? 0.08 : 0.09;
         canvas.drawPath(
           path,
           Paint()
-            ..color = (band == 0 ? theme.primary : theme.secondary)
-                .withValues(alpha: theme.isLight ? 0.14 : 0.16)
+            ..color = bandColor.withValues(alpha: baseAlpha * 0.55)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 36 * scale
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 22 * scale),
+            ..strokeWidth = 68 * scale,
+        );
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = bandColor.withValues(alpha: baseAlpha)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 34 * scale,
         );
       }
     }
@@ -349,10 +384,13 @@ class GamePainter extends CustomPainter {
       } else if (theme.atmosphere == ThemeAtmosphere.royalGold) {
         canvas.drawCircle(
           Offset(sx, sy),
-          star.size * 2.1 * scale,
-          Paint()
-            ..color = theme.gold.withValues(alpha: star.alpha * 0.25 * shimmer)
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2 * scale),
+          star.size * 2.4 * scale,
+          Paint()..color = theme.gold.withValues(alpha: star.alpha * 0.14 * shimmer),
+        );
+        canvas.drawCircle(
+          Offset(sx, sy),
+          star.size * 1.2 * scale,
+          Paint()..color = theme.gold.withValues(alpha: star.alpha * 0.28 * shimmer),
         );
       } else if (theme.atmosphere == ThemeAtmosphere.prism) {
         final col = HSVColor.fromAHSV(
@@ -464,10 +502,9 @@ class GamePainter extends CustomPainter {
           center,
           r,
           Paint()
-            ..color = sw.color.withValues(alpha: alpha * 0.42)
+            ..color = sw.color.withValues(alpha: alpha * 0.24)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = strokeW * 2.4
-            ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale),
+            ..strokeWidth = strokeW * 3.4,
         );
         canvas.drawCircle(center, r, p);
         canvas.drawCircle(
@@ -639,13 +676,13 @@ class GamePainter extends CustomPainter {
         ..strokeWidth = 0.9 * scale,
     );
 
-    // Soft ambient drop shadow beneath tactile disc
-    canvas.drawCircle(
+    // Soft ambient drop shadow beneath tactile disc (zero-blur-pass radial shader)
+    _drawSoftGlow(
+      canvas,
       Offset(sx + 3.5 * scale, sy + 6.0 * scale),
-      discR * 1.02,
-      Paint()
-        ..color = Colors.black.withValues(alpha: theme.isLight ? 0.18 : 0.45)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 9 * scale),
+      discR * 1.24,
+      Colors.black,
+      theme.isLight ? 0.22 : 0.48,
     );
 
     // Matte obsidian/ceramic disc body (hexagonal for hexSeal, circular otherwise)
@@ -894,11 +931,10 @@ class GamePainter extends CustomPainter {
       final shieldR = capR + 2.5 * scale;
       final rect = Rect.fromCircle(center: center, radius: shieldR);
       final shieldGlow = Paint()
-        ..color = theme.danger.withValues(alpha: 0.42)
+        ..color = theme.danger.withValues(alpha: 0.24)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 8.5 * scale
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale);
+        ..strokeWidth = 10.5 * scale
+        ..strokeCap = StrokeCap.round;
       final shieldCore = Paint()
         ..color = theme.danger
         ..style = PaintingStyle.stroke
@@ -948,12 +984,10 @@ class GamePainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(sx + 2 * scale, cy + r + 3 * scale),
-        width: r * 1.1,
-        height: r * 0.35,
+        width: r * 1.25,
+        height: r * 0.42,
       ),
-      Paint()
-        ..color = Colors.black.withValues(alpha: theme.isLight ? 0.14 : 0.3)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 * scale),
+      Paint()..color = Colors.black.withValues(alpha: theme.isLight ? 0.12 : 0.25),
     );
 
     final leftFacet = Path()
@@ -1012,12 +1046,12 @@ class GamePainter extends CustomPainter {
     }
 
     // Soft shadow & ceramic token base
-    canvas.drawCircle(
+    _drawSoftGlow(
+      canvas,
       Offset(sx + 2 * scale, cy + 3 * scale),
-      r,
-      Paint()
-        ..color = Colors.black.withValues(alpha: theme.isLight ? 0.16 : 0.4)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale),
+      r * 1.25,
+      Colors.black,
+      theme.isLight ? 0.18 : 0.42,
     );
     canvas.drawCircle(Offset(sx, cy), r, Paint()..color = theme.surface);
     canvas.drawCircle(
@@ -1285,9 +1319,9 @@ class GamePainter extends CustomPainter {
             s0,
             mid,
             Paint()
-              ..color = theme.primary.withValues(alpha: t * 0.42)
-              ..strokeWidth = (5.0 * t + 1.2) * scale
-              ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 * scale),
+              ..color = theme.primary.withValues(alpha: t * 0.28)
+              ..strokeWidth = (6.2 * t + 1.4) * scale
+              ..strokeCap = StrokeCap.round,
           );
           canvas.drawLine(
             s0,
@@ -1333,10 +1367,8 @@ class GamePainter extends CustomPainter {
           final fJitter = sin(i * 9.0 + engine.time * 26) * 3.4 * (1 - t * 0.4) * scale;
           canvas.drawCircle(
             Offset(s1.dx + fJitter, s1.dy),
-            w * 0.88,
-            Paint()
-              ..color = theme.danger.withValues(alpha: t * 0.34)
-              ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * scale),
+            w * 0.95,
+            Paint()..color = theme.danger.withValues(alpha: t * 0.22),
           );
           canvas.drawCircle(
             Offset(s1.dx + fJitter * 0.6, s1.dy),
@@ -1418,10 +1450,9 @@ class GamePainter extends CustomPainter {
             s0,
             s1,
             Paint()
-              ..color = pc1.withValues(alpha: t * 0.46)
-              ..strokeWidth = w * 1.55
-              ..strokeCap = StrokeCap.round
-              ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 * scale),
+              ..color = pc1.withValues(alpha: t * 0.28)
+              ..strokeWidth = w * 1.75
+              ..strokeCap = StrokeCap.round,
           );
           canvas.drawLine(
             Offset(s0.dx + nx * wv, s0.dy + ny * wv),
@@ -1488,25 +1519,23 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    canvas.drawCircle(
+    _drawSoftGlow(
+      canvas,
       Offset(sx + 2 * scale, sy + 4 * scale),
-      r * 1.05,
-      Paint()
-        ..color = Colors.black.withValues(alpha: theme.isLight ? 0.2 : 0.45)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale),
+      r * 1.38,
+      Colors.black,
+      theme.isLight ? 0.22 : 0.45,
     );
 
     final comboLvl = min(engine.combo, 8);
-    final haloScale = 1.65 + comboLvl * 0.16;
+    final haloScale = 2.15 + comboLvl * 0.20;
     final haloColor = comboLvl >= 5 ? theme.gold : orbColor;
-    canvas.drawCircle(
+    _drawSoftGlow(
+      canvas,
       Offset(sx, sy),
       r * haloScale,
-      Paint()
-        ..color =
-            haloColor.withValues(alpha: (0.42 + comboLvl * 0.04).clamp(0.0, 0.78))
-        ..maskFilter =
-            MaskFilter.blur(BlurStyle.normal, (10 + comboLvl * 1.4) * scale),
+      haloColor,
+      (0.45 + comboLvl * 0.04).clamp(0.0, 0.78),
     );
 
     if (engine.combo >= 3) {
@@ -1727,10 +1756,8 @@ class GamePainter extends CustomPainter {
           final ey = sin(eAng) * r * 0.51;
           canvas.drawCircle(
             Offset(ex, ey),
-            4.2 * scale,
-            Paint()
-              ..color = orbColor.withValues(alpha: 0.5)
-              ..maskFilter = MaskFilter.blur(BlurStyle.normal, 3 * scale),
+            4.8 * scale,
+            Paint()..color = orbColor.withValues(alpha: 0.36),
           );
           canvas.drawCircle(Offset(ex, ey), 2.3 * scale, Paint()..color = Colors.white);
           canvas.restore();
@@ -1893,12 +1920,12 @@ class GamePainter extends CustomPainter {
     final center = Offset(sx, sy);
 
     // Shadow
-    canvas.drawCircle(
+    _drawSoftGlow(
+      canvas,
       Offset(sx + 2 * scale, sy + 4 * scale),
-      r,
-      Paint()
-        ..color = Colors.black.withValues(alpha: theme.isLight ? 0.16 : 0.4)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * scale),
+      r * 1.24,
+      Colors.black,
+      theme.isLight ? 0.18 : 0.42,
     );
 
     // Brushed bronze-gold bumper body
@@ -1977,13 +2004,7 @@ class GamePainter extends CustomPainter {
   ) {
     final center = Offset(sx, sy);
     final rr = r * (1.0 + pulse * 0.25);
-    canvas.drawCircle(
-      center,
-      rr * 1.15,
-      Paint()
-        ..color = col.withValues(alpha: 0.26)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 8 * scale),
-    );
+    _drawSoftGlow(canvas, center, rr * 1.55, col, 0.32);
     canvas.drawCircle(
       center,
       rr * 0.85,
@@ -2019,9 +2040,7 @@ class GamePainter extends CustomPainter {
     // Soft shadow
     canvas.drawRRect(
       rrect.shift(Offset(1.5 * scale, 3 * scale)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: theme.isLight ? 0.12 : 0.35)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * scale),
+      Paint()..color = Colors.black.withValues(alpha: theme.isLight ? 0.10 : 0.28),
     );
 
     // Frosted glass body

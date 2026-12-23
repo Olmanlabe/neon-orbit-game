@@ -45,7 +45,16 @@ class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final GameEngine _engine;
   late final Ticker _ticker;
+  final ValueNotifier<int> _frameTick = ValueNotifier<int>(0);
+  final ValueNotifier<int> _hudTick = ValueNotifier<int>(0);
   Duration? _lastElapsed;
+  double _hudAccum = 0.0;
+  double _menuAccum = 0.0;
+  int _lastHudScore = -1;
+  int _lastHudCombo = -1;
+  int _lastHudShards = -1;
+  bool _lastHudFever = false;
+  bool _lastHudShield = false;
   int _selectedThemeIdx = 0;
   bool _isDarkMode = false;
   bool _muted = false;
@@ -61,7 +70,11 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.addObserver(this);
     _engine = GameEngine();
     _engine.onStateChanged = () {
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() {});
+        _hudTick.value++;
+        _frameTick.value++;
+      }
     };
     _loadPrefs();
     _ticker = createTicker(_onTick)..start();
@@ -101,6 +114,8 @@ class _GameScreenState extends State<GameScreen>
       _muted = muted;
       NativeBridge.muted = muted;
     });
+    _hudTick.value++;
+    _frameTick.value++;
   }
 
   void _onTick(Duration elapsed) {
@@ -109,8 +124,32 @@ class _GameScreenState extends State<GameScreen>
     if (prev == null || _pausedOverlay) return;
     final dt = (elapsed - prev).inMicroseconds / 1000000.0;
     _engine.update(dt, _theme);
-    if (mounted) {
-      setState(() {});
+
+    if (_engine.state == GameState.playing) {
+      // Pure canvas repaint at native refresh rate (zero widget-tree rebuilds!)
+      _frameTick.value++;
+      _hudAccum += dt;
+      final hudChanged = _engine.score != _lastHudScore ||
+          _engine.combo != _lastHudCombo ||
+          _engine.totalShards != _lastHudShards ||
+          _engine.isFever != _lastHudFever ||
+          _engine.hasShield != _lastHudShield;
+      if (hudChanged || _hudAccum >= 0.05) {
+        _hudAccum = 0.0;
+        _lastHudScore = _engine.score;
+        _lastHudCombo = _engine.combo;
+        _lastHudShards = _engine.totalShards;
+        _lastHudFever = _engine.isFever;
+        _lastHudShield = _engine.hasShield;
+        _hudTick.value++;
+      }
+    } else {
+      // Smooth 30fps ambient background behind blurred menu / game-over
+      _menuAccum += dt;
+      if (_menuAccum >= 1.0 / 30.0) {
+        _menuAccum = 0.0;
+        _frameTick.value++;
+      }
     }
   }
 
@@ -303,15 +342,10 @@ class _GameScreenState extends State<GameScreen>
 
         return FadeTransition(
           opacity: fade,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(
-              sigmaX: 7 * fade.value,
-              sigmaY: 7 * fade.value,
-            ),
-            child: Center(
-              child: ScaleTransition(
-                scale: Tween<double>(begin: 0.90, end: 1.0).animate(scale),
-                child: Material(
+          child: Center(
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.90, end: 1.0).animate(scale),
+              child: Material(
                   color: Colors.transparent,
                   child: Container(
                     width: MediaQuery.of(ctx).size.width - 44,
@@ -474,8 +508,7 @@ class _GameScreenState extends State<GameScreen>
                 ),
               ),
             ),
-          ),
-        );
+          );
       },
     );
   }
@@ -485,6 +518,8 @@ class _GameScreenState extends State<GameScreen>
     WidgetsBinding.instance.removeObserver(this);
     NativeBridge.stopMusic();
     _ticker.dispose();
+    _frameTick.dispose();
+    _hudTick.dispose();
     super.dispose();
   }
 
@@ -492,16 +527,27 @@ class _GameScreenState extends State<GameScreen>
   Widget build(BuildContext context) {
     final topPad = MediaQuery.of(context).padding.top;
     final targetBlur = _engine.state == GameState.menu
-        ? 8.0
-        : (_engine.state == GameState.gameOver ? 5.5 : 0.0);
+        ? 7.0
+        : (_engine.state == GameState.gameOver ? 5.0 : 0.0);
     final uiReveal = _showIntro ? _introReveal : 1.0;
+
+    final liveCanvas = RepaintBoundary(
+      child: CustomPaint(
+        painter: GamePainter(
+          engine: _engine,
+          theme: _theme,
+          repaint: _frameTick,
+        ),
+        size: Size.infinite,
+      ),
+    );
 
     return Scaffold(
       backgroundColor: _theme.bgTop,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Live gameplay canvas
+          // Live gameplay canvas wrapped in fast direct ImageFiltered (enabled ONLY in Menu/GameOver)
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onPanStart: _engine.state == GameState.playing && !_pausedOverlay
@@ -516,46 +562,55 @@ class _GameScreenState extends State<GameScreen>
                 ? (_) => _engine.releaseAim(_theme)
                 : null,
             onPanCancel: () => _engine.cancelAim(),
-            child: CustomPaint(
-              painter: GamePainter(engine: _engine, theme: _theme),
-              size: Size.infinite,
-            ),
-          ),
-
-          // Smooth frosted atmospheric blur over canvas while in Menu or Game Over
-          TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: targetBlur),
-            duration: const Duration(milliseconds: 360),
-            curve: Curves.easeOutCubic,
-            builder: (_, sigma, __) {
-              if (sigma <= 0.05) return const SizedBox.shrink();
-              final strength = (sigma / 8.0).clamp(0.0, 1.0);
-              return IgnorePointer(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: const [0.0, 0.45, 1.0],
-                        colors: [
-                          _theme.bgTop.withValues(
-                            alpha: (_theme.isLight ? 0.56 : 0.48) * strength,
-                          ),
-                          _theme.bgBottom.withValues(
-                            alpha: (_theme.isLight ? 0.24 : 0.22) * strength,
-                          ),
-                          _theme.bgBottom.withValues(
-                            alpha: (_theme.isLight ? 0.68 : 0.58) * strength,
-                          ),
-                        ],
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: targetBlur),
+              duration: const Duration(milliseconds: 340),
+              curve: Curves.easeOutCubic,
+              child: liveCanvas,
+              builder: (_, sigma, child) {
+                final strength = (sigma / 7.0).clamp(0.0, 1.0);
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ImageFiltered(
+                      enabled: sigma > 0.1,
+                      imageFilter: ImageFilter.blur(
+                        sigmaX: sigma,
+                        sigmaY: sigma,
+                        tileMode: TileMode.clamp,
                       ),
+                      child: child,
                     ),
-                  ),
-                ),
-              );
-            },
+                    if (strength > 0.01)
+                      IgnorePointer(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              stops: const [0.0, 0.45, 1.0],
+                              colors: [
+                                _theme.bgTop.withValues(
+                                  alpha: (_theme.isLight ? 0.54 : 0.46) *
+                                      strength,
+                                ),
+                                _theme.bgBottom.withValues(
+                                  alpha: (_theme.isLight ? 0.22 : 0.20) *
+                                      strength,
+                                ),
+                                _theme.bgBottom.withValues(
+                                  alpha: (_theme.isLight ? 0.66 : 0.56) *
+                                      strength,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
           ),
 
           // Exact-coordinate "ORBELIS" title in Menu state (hidden until intro finishes
@@ -574,7 +629,7 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
 
-          // Editorial HUD & Controls (smoothly fades in during final intro reveal)
+          // Editorial HUD & Controls (HUD updates scoped to _hudTick, zero full-tree rebuilds)
           Opacity(
             opacity: uiReveal,
             child: IgnorePointer(
@@ -582,10 +637,19 @@ class _GameScreenState extends State<GameScreen>
               child: SafeArea(
                 child: Column(
                   children: [
-                    _buildTopHud(),
-                    if (_engine.state == GameState.playing) _buildComboBanner(),
-                    if (_engine.state == GameState.playing)
-                      _buildActivePowerUps(),
+                    ValueListenableBuilder<int>(
+                      valueListenable: _hudTick,
+                      builder: (_, __, ___) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildTopHud(),
+                          if (_engine.state == GameState.playing)
+                            _buildComboBanner(),
+                          if (_engine.state == GameState.playing)
+                            _buildActivePowerUps(),
+                        ],
+                      ),
+                    ),
                     Expanded(
                       child: _engine.state == GameState.menu
                           ? _buildMenuOverlay()

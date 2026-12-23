@@ -39,12 +39,11 @@ class ThemeScenePreview extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
-        child: AnimatedBuilder(
-          animation: anim,
-          builder: (_, __) => CustomPaint(
+        child: RepaintBoundary(
+          child: CustomPaint(
             painter: _ThemeScenePainter(
               pal: pal,
-              t: anim.value,
+              anim: anim,
               tierIndex: tierIndex,
             ),
           ),
@@ -56,17 +55,18 @@ class ThemeScenePreview extends StatelessWidget {
 
 class _ThemeScenePainter extends CustomPainter {
   final GameTheme pal;
-  final double t;
+  final Animation<double> anim;
   final int tierIndex;
 
   _ThemeScenePainter({
     required this.pal,
-    required this.t,
+    required this.anim,
     required this.tierIndex,
-  });
+  }) : super(repaint: anim);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final t = anim.value;
     final rect = Offset.zero & size;
     final cx = size.width / 2;
     final cy = size.height / 2;
@@ -167,14 +167,19 @@ class _ThemeScenePainter extends CustomPainter {
     }
     final ox = cx + cos(orbAng) * orbitR;
     final oy = cy + sin(orbAng) * orbitR;
+    final orbPt = Offset(ox, oy);
     canvas.drawCircle(
-      Offset(ox, oy),
-      8.5,
+      orbPt,
+      10.5,
       Paint()
-        ..color = pal.primary.withValues(alpha: 0.45)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        ..shader = RadialGradient(
+          colors: [
+            pal.primary.withValues(alpha: 0.50),
+            pal.primary.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCircle(center: orbPt, radius: 10.5)),
     );
-    canvas.drawCircle(Offset(ox, oy), 4.8, Paint()..color = pal.primary);
+    canvas.drawCircle(orbPt, 4.8, Paint()..color = pal.primary);
     canvas.drawCircle(Offset(ox - 1, oy - 1), 2.0, Paint()..color = Colors.white);
 
     // 7. Subtle hairline inner frame
@@ -191,7 +196,7 @@ class _ThemeScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ThemeScenePainter oldDelegate) =>
-      oldDelegate.t != t || oldDelegate.pal.name != pal.name;
+      oldDelegate.pal.name != pal.name || oldDelegate.tierIndex != tierIndex;
 }
 
 /// Live animated preview box for Orbs, Trails, Nodes, and Impacts.
@@ -263,20 +268,17 @@ class _CosmeticPreviewBoxState extends State<CosmeticPreviewBox>
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
-        child: AnimatedBuilder(
-          animation: activeAnim,
-          builder: (_, __) {
-            return CustomPaint(
-              painter: _CosmeticPreviewPainter(
-                theme: widget.theme,
-                t: activeAnim.value,
-                orb: widget.orb,
-                trail: widget.trail,
-                node: widget.node,
-                impact: widget.impact,
-              ),
-            );
-          },
+        child: RepaintBoundary(
+          child: CustomPaint(
+            painter: _CosmeticPreviewPainter(
+              theme: widget.theme,
+              anim: activeAnim,
+              orb: widget.orb,
+              trail: widget.trail,
+              node: widget.node,
+              impact: widget.impact,
+            ),
+          ),
         ),
       ),
     );
@@ -285,7 +287,7 @@ class _CosmeticPreviewBoxState extends State<CosmeticPreviewBox>
 
 class _CosmeticPreviewPainter extends CustomPainter {
   final GameTheme theme;
-  final double t;
+  final Animation<double> anim;
   final OrbSkinType? orb;
   final TrailStyleType? trail;
   final NodeStyleType? node;
@@ -293,15 +295,16 @@ class _CosmeticPreviewPainter extends CustomPainter {
 
   _CosmeticPreviewPainter({
     required this.theme,
-    required this.t,
+    required this.anim,
     this.orb,
     this.trail,
     this.node,
     this.impact,
-  });
+  }) : super(repaint: anim);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final t = anim.value;
     final cx = size.width / 2;
     final cy = size.height / 2;
     final angle = t * 2 * pi;
@@ -345,17 +348,23 @@ class _CosmeticPreviewPainter extends CustomPainter {
     final center = Offset(sx, sy);
     final pulse = 0.5 + 0.5 * sin(ang * 2);
 
-    // Ambient halo scales with tier richness
+    // Ambient halo scales with tier richness (zero-blur-pass radial shader)
     final haloMult = s == OrbSkinType.solarCrown || s == OrbSkinType.atomic
-        ? 1.95
-        : 1.55;
+        ? 2.25
+        : 1.85;
+    final haloCol = s == OrbSkinType.solarCrown ? theme.gold : col;
+    final haloA = 0.34 + 0.14 * pulse;
     canvas.drawCircle(
       center,
       r * haloMult,
       Paint()
-        ..color = (s == OrbSkinType.solarCrown ? theme.gold : col)
-            .withValues(alpha: 0.26 + 0.14 * pulse)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+        ..shader = RadialGradient(
+          colors: [
+            haloCol.withValues(alpha: haloA),
+            haloCol.withValues(alpha: haloA * 0.35),
+            haloCol.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: r * haloMult)),
     );
 
     switch (s) {
@@ -579,8 +588,7 @@ class _CosmeticPreviewPainter extends CustomPainter {
             Offset(ex, ey),
             4.5,
             Paint()
-              ..color = col.withValues(alpha: 0.5)
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+              ..color = col.withValues(alpha: 0.5),
           );
           canvas.drawCircle(Offset(ex, ey), 2.4, Paint()..color = Colors.white);
           canvas.restore();
@@ -700,8 +708,7 @@ class _CosmeticPreviewPainter extends CustomPainter {
             mid,
             Paint()
               ..color = theme.primary.withValues(alpha: 0.45 * f)
-              ..strokeWidth = 5.5 * f
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+              ..strokeWidth = 5.5 * f,
           );
           canvas.drawLine(
             p0,
@@ -786,8 +793,7 @@ class _CosmeticPreviewPainter extends CustomPainter {
             Offset(p1.dx, p1.dy + flick),
             w * 0.85,
             Paint()
-              ..color = theme.danger.withValues(alpha: 0.35 * f)
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+              ..color = theme.danger.withValues(alpha: 0.35 * f),
           );
           canvas.drawCircle(
             Offset(p1.dx, p1.dy + flick * 0.6),
@@ -831,8 +837,7 @@ class _CosmeticPreviewPainter extends CustomPainter {
             Paint()
               ..color = pc1.withValues(alpha: 0.45 * f)
               ..strokeWidth = w * 1.65
-              ..strokeCap = StrokeCap.round
-              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+              ..strokeCap = StrokeCap.round,
           );
           canvas.drawLine(
             Offset(p0.dx, p0.dy + wv),
@@ -864,8 +869,7 @@ class _CosmeticPreviewPainter extends CustomPainter {
       pts.last,
       4.8,
       Paint()
-        ..color = theme.primary
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        ..color = theme.primary,
     );
     canvas.drawCircle(pts.last, 3.6, Paint()..color = Colors.white);
   }
@@ -1173,8 +1177,7 @@ class _CosmeticPreviewPainter extends CustomPainter {
           Paint()
             ..color = theme.primary.withValues(alpha: alpha * 0.45)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 5.0
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+            ..strokeWidth = 5.0,
         );
         canvas.drawCircle(center, r * 0.88, p);
         canvas.drawCircle(
@@ -1205,8 +1208,7 @@ class _CosmeticPreviewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CosmeticPreviewPainter oldDelegate) =>
-      oldDelegate.t != t ||
-      oldDelegate.orb != orb ||
+            oldDelegate.orb != orb ||
       oldDelegate.trail != trail ||
       oldDelegate.node != node ||
       oldDelegate.impact != impact;
