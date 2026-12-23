@@ -825,15 +825,62 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    if (node.type == NodeType.gravity) {
-      final pullR = capR * (2.05 + 0.18 * sin(engine.time * 3.5));
-      canvas.drawCircle(
+    // Universal outer gravitational field slightly beyond the capture ring
+    final bool isPullingOrb =
+        !engine.isOrbiting && engine.activeGravityNode == node;
+    final double pullAmt = isPullingOrb ? engine.activeGravityStrength : 0.0;
+    final double fieldR = engine.gravityFieldRadiusFor(node) * scale;
+    final Color fieldCol = node.type == NodeType.gravity
+        ? ringAccent
+        : (isPullingOrb ? theme.primary : theme.ink);
+
+    if (isPullingOrb) {
+      _drawSoftGlow(
+        canvas,
         center,
-        pullR,
+        fieldR * 1.04,
+        fieldCol,
+        0.11 + 0.12 * pullAmt,
+      );
+    } else if (node.type == NodeType.gravity) {
+      _drawSoftGlow(
+        canvas,
+        center,
+        fieldR * 0.96,
+        ringAccent,
+        0.08,
+      );
+    }
+
+    canvas.drawCircle(
+      center,
+      fieldR * (node.type == NodeType.gravity
+          ? (0.96 + 0.04 * sin(engine.time * 3.5))
+          : (1.0 + 0.015 * sin(engine.time * 2.4 + node.index))),
+      Paint()
+        ..color = fieldCol.withValues(
+          alpha: isPullingOrb
+              ? (0.20 + 0.24 * pullAmt)
+              : (node.type == NodeType.gravity
+                  ? 0.20
+                  : (theme.isLight ? 0.085 : 0.11)),
+        )
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (isPullingOrb ? 1.5 : 0.95) * scale,
+    );
+
+    if (isPullingOrb) {
+      final orbPos = Offset(
+        sx + (engine.orbX - (node.x + node.recoilX)) * scale,
+        sy - (engine.orbY - (node.y + node.recoilY)) * scale,
+      );
+      canvas.drawLine(
+        orbPos,
+        center,
         Paint()
-          ..color = ringAccent.withValues(alpha: 0.16)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2 * scale,
+          ..color = fieldCol.withValues(alpha: 0.16 + 0.26 * pullAmt)
+          ..strokeWidth = (1.2 + 0.8 * pullAmt) * scale
+          ..strokeCap = StrokeCap.round,
       );
     }
 
@@ -1506,7 +1553,16 @@ class GamePainter extends CustomPainter {
 
     const double stepDt = 0.032;
     for (int i = 1; i <= 12; i++) {
-      vy -= engine.effectiveGravity * stepDt;
+      final g = engine.applyNodeGravity(
+        px,
+        py,
+        vx,
+        vy,
+        stepDt,
+        ignoreNode: engine.currentNode,
+      );
+      vx = g.vx;
+      vy = g.vy - engine.effectiveGravity * stepDt;
       px += vx * stepDt;
       py += vy * stepDt;
       if (px - engine.orbRadius < GameEngine.wallMargin) {

@@ -431,6 +431,71 @@ class GameEngine {
     return count.clamp(1, 99);
   }
 
+  OrbitNode? activeGravityNode;
+  double activeGravityStrength = 0.0;
+
+  double gravityFieldRadiusFor(OrbitNode node) =>
+      node.type == NodeType.gravity
+          ? node.captureRadius * 2.75
+          : node.captureRadius * 1.62;
+
+  /// Speed-sensitive gravitational field around every node:
+  /// - Fast orb (>460): bends trajectory smoothly around/toward the node (slingshot curve)
+  /// - Slow/moderate orb (<=460): stronger inward pull + gentle escape damping to guide into orbit
+  ({double vx, double vy, OrbitNode? pulledBy, double pullStrength})
+      applyNodeGravity(
+    double px,
+    double py,
+    double vx,
+    double vy,
+    double dt, {
+    OrbitNode? ignoreNode,
+  }) {
+    const double slowThreshold = 460.0;
+    OrbitNode? bestNode;
+    double bestStrength = 0.0;
+
+    for (final node in nodes) {
+      if (node == ignoreNode) continue;
+      final dx = node.x - px;
+      final dy = node.y - py;
+      final fieldR = gravityFieldRadiusFor(node);
+      final d2 = dx * dx + dy * dy;
+      if (d2 >= fieldR * fieldR || d2 <= 25.0) continue;
+
+      final d = sqrt(d2);
+      final nx = dx / d;
+      final ny = dy / d;
+      final falloff = (1.0 - d / fieldR).clamp(0.0, 1.0);
+      final spd = sqrt(vx * vx + vy * vy);
+      final isGrav = node.type == NodeType.gravity;
+
+      if (spd > slowThreshold) {
+        // High-speed slingshot deflection: curves flight direction toward the node
+        final pull = (isGrav ? 920.0 : 620.0) * (0.28 + 0.72 * falloff);
+        vx += nx * pull * dt;
+        vy += ny * pull * dt;
+      } else {
+        // Low/moderate speed: draw smoothly into the node's orbit capture zone
+        final slowRatio = ((slowThreshold - spd) / slowThreshold).clamp(0.0, 1.0);
+        final pull = (isGrav ? 1050.0 : 780.0) *
+            (0.35 + 0.65 * falloff) *
+            (1.0 + slowRatio * 1.15);
+        // Gently damp outward/tangential drift so slow orbs settle cleanly into orbit
+        final damp = exp(-(1.1 + 2.1 * slowRatio * falloff) * dt);
+        vx = vx * damp + nx * pull * dt;
+        vy = vy * damp + ny * pull * dt;
+      }
+
+      if (falloff > bestStrength) {
+        bestStrength = falloff;
+        bestNode = node;
+      }
+    }
+
+    return (vx: vx, vy: vy, pulledBy: bestNode, pullStrength: bestStrength);
+  }
+
   double get effectiveMaxAimDrag => sensitiveAim ? 94.0 : maxAimDrag;
 
   double get aimDragDist {
@@ -593,6 +658,8 @@ class GameEngine {
     camZoom = 1.0;
     flowIntensity = 0.0;
     tideDangerIntensity = 0.0;
+    activeGravityNode = null;
+    activeGravityStrength = 0.0;
     isTutorial = false;
     tutorialStep = 0;
     tutorialCompleted = false;
@@ -1406,24 +1473,25 @@ class GameEngine {
         }
       }
 
+      activeGravityNode = null;
+      activeGravityStrength = 0.0;
       if (hasTide && orbY < tideY + 10) {
         _beginHitStop(theme, 'PLAZMA YÜKSELDİ!');
       }
     } else {
-      // Gravity node pull
-      for (final node in nodes) {
-        if (node == lastLeftNode || node.type != NodeType.gravity) continue;
-        final dx = node.x - orbX;
-        final dy = node.y - orbY;
-        final d2 = dx * dx + dy * dy;
-        final pullR = node.captureRadius * 2.8;
-        if (d2 < pullR * pullR && d2 > 25) {
-          final d = sqrt(d2);
-          final pull = 520.0 * (1.0 - d / pullR);
-          orbVx += (dx / d) * pull * dt;
-          orbVy += (dy / d) * pull * dt;
-        }
-      }
+      // Universal speed-sensitive node gravity field (deflects fast orbs, captures slow orbs)
+      final gRes = applyNodeGravity(
+        orbX,
+        orbY,
+        orbVx,
+        orbVy,
+        dt,
+        ignoreNode: lastLeftNode,
+      );
+      orbVx = gRes.vx;
+      orbVy = gRes.vy;
+      activeGravityNode = gRes.pulledBy;
+      activeGravityStrength = gRes.pullStrength;
 
       // Magnet shard attraction
       if (magnetTimeLeft > 0) {
