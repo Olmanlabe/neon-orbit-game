@@ -286,6 +286,9 @@ class GameEngine {
   GameState state = GameState.menu;
   GameMode mode = GameMode.classic;
   bool devMode = false;
+  bool isTutorial = false;
+  int tutorialStep = 0;
+  bool tutorialCompleted = false;
 
   int score = 0;
   int bestScore = 0;
@@ -296,6 +299,7 @@ class GameEngine {
   double recordBannerTimer = 0.0;
   double camZoom = 1.0;
   double flowIntensity = 0.0;
+  double tideDangerIntensity = 0.0;
   int runShards = 0;
   int totalShards = 0;
   double sprintTimeLeft = sprintDuration;
@@ -475,6 +479,10 @@ class GameEngine {
     recordBannerTimer = 0.0;
     camZoom = 1.0;
     flowIntensity = 0.0;
+    tideDangerIntensity = 0.0;
+    isTutorial = false;
+    tutorialStep = 0;
+    tutorialCompleted = false;
     usedRevive = false;
     bouncedThisFlight = false;
     feverMeter = 0.0;
@@ -557,6 +565,97 @@ class GameEngine {
     });
   }
 
+  /// Launches a controlled 4-stage interactive tutorial (never alters real saves).
+  void startTutorial() {
+    resetWorld(toMenu: false);
+    isTutorial = true;
+    tutorialStep = 0;
+    tutorialCompleted = false;
+    passedRecordLine = true;
+
+    nodes.clear();
+    shards.clear();
+    powerUps.clear();
+    bumpers.clear();
+    portals.clear();
+    barriers.clear();
+
+    final n0 = OrbitNode(
+      index: 0,
+      baseX: logicalWidth / 2,
+      x: logicalWidth / 2,
+      y: 120,
+      captureRadius: 62,
+      perfectRadius: 20,
+      orbitRadius: 44,
+      orbitSpeed: 2.0,
+      visited: true,
+    );
+    // Stage 0 -> 1: Straight upward slingshot launch
+    final n1 = OrbitNode(
+      index: 1,
+      baseX: logicalWidth / 2,
+      x: logicalWidth / 2,
+      y: 310,
+      captureRadius: 62,
+      perfectRadius: 22,
+      orbitRadius: 44,
+      orbitSpeed: 2.1,
+    );
+    // Stage 1 -> 2: Quick combo follow-up
+    final n2 = OrbitNode(
+      index: 2,
+      baseX: logicalWidth * 0.34,
+      x: logicalWidth * 0.34,
+      y: 495,
+      captureRadius: 60,
+      perfectRadius: 22,
+      orbitRadius: 44,
+      orbitSpeed: 2.2,
+    );
+    // Stage 2 -> 3: Angle / wall bounce practice
+    final n3 = OrbitNode(
+      index: 3,
+      baseX: logicalWidth * 0.72,
+      x: logicalWidth * 0.72,
+      y: 685,
+      captureRadius: 60,
+      perfectRadius: 22,
+      orbitRadius: 44,
+      orbitSpeed: 2.2,
+    );
+    // Stage 3 -> Done: Gentle slow-rotating coral laser arc dodge
+    final n4 = OrbitNode(
+      index: 4,
+      baseX: logicalWidth / 2,
+      x: logicalWidth / 2,
+      y: 880,
+      captureRadius: 62,
+      perfectRadius: 24,
+      orbitRadius: 46,
+      orbitSpeed: 2.1,
+      shieldStarts: [0.4],
+      shieldSweep: 0.95,
+      shieldRotSpeed: 0.95,
+    );
+
+    nodes.addAll([n0, n1, n2, n3, n4]);
+    currentNode = n0;
+    isOrbiting = true;
+    orbitAngle = -pi / 2;
+    orbitDir = 1;
+    currentOrbitRadius = n0.orbitRadius;
+    camY = 120;
+    targetCamY = 120;
+    tideY = -9999;
+    orbX = n0.x + cos(orbitAngle) * n0.orbitRadius;
+    orbY = n0.y + sin(orbitAngle) * n0.orbitRadius;
+
+    NativeBridge.playSound('launch');
+    NativeBridge.hapticLight();
+    onStateChanged?.call();
+  }
+
   bool canRevive() =>
       mode != GameMode.sprint &&
       mode != GameMode.zen &&
@@ -625,6 +724,7 @@ class GameEngine {
   }
 
   void _spawnNextNode() {
+    if (isTutorial) return;
     final prev = nodes.last;
     final idx = prev.index + 1;
     final difficulty = (idx / 38.0).clamp(0.0, 1.0);
@@ -899,9 +999,32 @@ class GameEngine {
 
     currentNode.applyImpulse(-orbVx * 0.09, -orbVy * 0.09, -2.4);
 
-    if (!devMode) profile.totalLaunches += 1;
-    NativeBridge.playSound('launch');
-    NativeBridge.hapticLight();
+    if (!devMode && !isTutorial) profile.totalLaunches += 1;
+
+    // Last-second escape from the rising tide!
+    if (!isTutorial && tideDangerIntensity >= 0.45) {
+      final escPts = 30 * (isFever ? 2 : 1);
+      score += escPts;
+      if (!devMode && mode != GameMode.zen) {
+        totalShards += 1;
+        runShards += 1;
+      }
+      tideDangerIntensity = 0.0;
+      NativeBridge.playSound('perfect', combo: max(combo, 2));
+      NativeBridge.hapticMedium();
+      floatingTexts.add(FloatingText(
+        text: 'DALGADAN KAÇIŞ! +$escPts',
+        x: logicalWidth / 2,
+        y: orbY + 38,
+        color: theme.gold,
+        fontSize: 18,
+        maxLife: 1.05,
+      ));
+      onHudChanged?.call();
+    } else {
+      NativeBridge.playSound('launch');
+      NativeBridge.hapticLight();
+    }
     _spawnBurst(orbX, orbY, theme.primary, 12 + min(combo, 6) * 2, speed: 165);
     shockwaves.add(Shockwave(
       x: orbX,
@@ -981,7 +1104,7 @@ class GameEngine {
     if (state == GameState.gameOver) return;
 
     // 60-second Sprint timer
-    if (mode == GameMode.sprint) {
+    if (!isTutorial && mode == GameMode.sprint) {
       sprintTimeLeft = max(0.0, sprintTimeLeft - dt);
       if (sprintTimeLeft <= 0) {
         _finalizeGameOver(theme, 'SÜRE DOLDU!');
@@ -1075,15 +1198,22 @@ class GameEngine {
       ));
     }
 
-    // Rising Plasma Tide (only in Classic & Daily modes)
-    final hasTide = mode == GameMode.classic || mode == GameMode.daily;
+    // Rising Plasma Tide (only in Classic & Daily modes, never in Tutorial)
+    final hasTide =
+        !isTutorial && (mode == GameMode.classic || mode == GameMode.daily);
     if (hasTide) {
       final tideSpeed = 16.0 + (score / 120.0).clamp(0.0, 42.0);
       tideY += tideSpeed * dt;
       final minTideY = camY - logicalHeight * 0.32;
       if (tideY < minTideY) tideY = minTideY;
+      final gap = orbY - tideY;
+      final targetDanger =
+          isOrbiting ? (1.0 - (gap / 185.0)).clamp(0.0, 1.0) : 0.0;
+      tideDangerIntensity +=
+          (targetDanger - tideDangerIntensity) * (1.0 - exp(-6.0 * dt));
     } else {
       tideY = camY - logicalHeight * 0.60;
+      tideDangerIntensity = 0.0;
     }
 
     if (isOrbiting) {
@@ -1720,16 +1850,50 @@ class GameEngine {
       ));
     }
 
-    if (skipped) {
-      final skipPts = 40 * mult;
-      score += skipPts;
+    // Risk = Reward Trick Shots (Double Skip & Wall Bounce Landing)
+    if (!wasVisited && !isTutorial && (skipped || bouncedThisFlight)) {
+      final trickPts = (skipped && bouncedThisFlight ? 90 : (skipped ? 55 : 40)) * mult;
+      score += trickPts;
+      combo += 1; // Bonus +1 combo stack!
+      if (combo > maxCombo) maxCombo = combo;
+      if (!devMode && combo > profile.allTimeMaxCombo) {
+        profile.allTimeMaxCombo = combo;
+      }
+      if (!devMode && mode != GameMode.zen) {
+        totalShards += 2;
+        runShards += 2;
+      }
+      hitStopLeft = 0.052; // Crisp cinematic micro hit-stop
+      camZoom = 1.032;
+      _spawnBurst(node.x, node.y, theme.gold, 22, speed: 240);
+      NativeBridge.playSound('unlock');
+      NativeBridge.hapticMedium();
+      final label = (skipped && bouncedThisFlight)
+          ? 'EFSANE ATIŞ! +2 ♦'
+          : (skipped ? 'ÇİFT ATLAYIŞ! +2 ♦' : 'SEKME USTASI! +2 ♦');
       floatingTexts.add(FloatingText(
-        text: 'ATLAYIŞ! +$skipPts',
-        x: node.x,
-        y: node.y + 82,
+        text: label,
+        x: logicalWidth / 2,
+        y: node.y + 78,
         color: theme.gold,
-        fontSize: 18,
+        fontSize: 19,
+        maxLife: 1.15,
       ));
+    }
+
+    // Controlled 4-stage Interactive Tutorial progression
+    if (isTutorial && !tutorialCompleted) {
+      if (node.index >= 4) {
+        tutorialStep = 4;
+        tutorialCompleted = true;
+        NativeBridge.playSound('unlock');
+        NativeBridge.hapticMedium();
+        _spawnBurst(node.x, node.y, theme.gold, 34, speed: 260);
+        onStateChanged?.call();
+      } else if (node.index > tutorialStep) {
+        tutorialStep = node.index;
+        onStateChanged?.call();
+      }
     }
 
     _checkBestScore();
@@ -1739,7 +1903,7 @@ class GameEngine {
   }
 
   void _checkBadges(GameTheme theme) {
-    if (devMode || mode == GameMode.zen) return;
+    if (devMode || isTutorial || mode == GameMode.zen) return;
     final checks = <(String, bool)>[
       ('first_climb', score >= 500),
       ('combo_master', combo >= 8 || profile.allTimeMaxCombo >= 8),
@@ -1774,7 +1938,7 @@ class GameEngine {
     GameTheme theme, {
     bool absolute = false,
   }) {
-    if (devMode || mode == GameMode.zen) return;
+    if (devMode || isTutorial || mode == GameMode.zen) return;
     final m = profile.currentMission;
     if (m.kind != kind) return;
     if (absolute) {
@@ -1831,7 +1995,7 @@ class GameEngine {
   }
 
   void _checkBestScore() {
-    if (devMode) return;
+    if (devMode || isTutorial) return;
     if (mode == GameMode.daily) {
       if (score > dailyBest) {
         dailyBest = score;
@@ -1853,7 +2017,37 @@ class GameEngine {
     }
   }
 
+  void _respawnTutorialOrb(GameTheme theme, String hint) {
+    isOrbiting = true;
+    isAiming = false;
+    orbVx = 0;
+    orbVy = 0;
+    currentOrbitRadius = currentNode.orbitRadius;
+    orbitRadiusVel = 0;
+    orbitAngle = -pi / 2;
+    orbX = currentNode.x + cos(orbitAngle) * currentNode.orbitRadius;
+    orbY = currentNode.y + sin(orbitAngle) * currentNode.orbitRadius;
+    trail.clear();
+    NativeBridge.playSound('land');
+    NativeBridge.hapticLight();
+    floatingTexts.add(FloatingText(
+      text: hint,
+      x: logicalWidth / 2,
+      y: currentNode.y + 46,
+      color: theme.primary,
+      fontSize: 16,
+      maxLife: 1.0,
+    ));
+  }
+
   void _beginHitStop(GameTheme theme, String reason) {
+    if (isTutorial) {
+      _respawnTutorialOrb(
+        theme,
+        reason.contains('LAZER') ? 'Boşluktan geç!' : 'Tekrar dene!',
+      );
+      return;
+    }
     hitStopLeft = 0.085;
     shakeIntensity = 15.0;
     _pendingDeathReason = reason;
@@ -1862,6 +2056,10 @@ class GameEngine {
   }
 
   void _finalizeGameOver(GameTheme theme, String reason) {
+    if (isTutorial) {
+      _respawnTutorialOrb(theme, 'Tekrar dene!');
+      return;
+    }
     state = GameState.gameOver;
     gameOverCooldown = 0.35;
     NativeBridge.stopMusic();

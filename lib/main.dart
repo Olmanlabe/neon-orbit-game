@@ -6,6 +6,7 @@ import 'game_engine.dart';
 import 'game_painter.dart';
 import 'intro_overlay.dart';
 import 'native_bridge.dart';
+import 'score_card_share.dart';
 import 'shop_screen.dart';
 import 'stats_screen.dart';
 import 'themes.dart';
@@ -63,6 +64,9 @@ class _GameScreenState extends State<GameScreen>
   bool _pausedOverlay = false;
   bool _showIntro = true;
   double _introReveal = 0.0;
+  bool _tutorialDone = true;
+  bool _showTutorialPrompt = false;
+  bool _sharingCard = false;
 
   GameTheme get _theme => gameThemes[_selectedThemeIdx].resolved(_isDarkMode);
 
@@ -117,6 +121,7 @@ class _GameScreenState extends State<GameScreen>
     final themeIdx = await NativeBridge.getInt('theme_idx');
     final darkMode = await NativeBridge.getBool('dark_mode');
     final muted = await NativeBridge.getBool('muted');
+    final tutDone = await NativeBridge.getBool('tutorial_done');
     await _engine.profile.load();
     if (!mounted) return;
     setState(() {
@@ -128,6 +133,7 @@ class _GameScreenState extends State<GameScreen>
       _selectedThemeIdx = themeIdx.clamp(0, gameThemes.length - 1);
       _isDarkMode = darkMode;
       _muted = muted;
+      _tutorialDone = tutDone;
       NativeBridge.muted = muted;
     });
     _hudTick.value++;
@@ -1303,16 +1309,21 @@ class _GameScreenState extends State<GameScreen>
                   children: [
                     ValueListenableBuilder<int>(
                       valueListenable: _hudTick,
-                      builder: (_, __, ___) => Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _buildTopHud(),
-                          if (_engine.state == GameState.playing)
-                            _buildComboBanner(),
-                          if (_engine.state == GameState.playing)
-                            _buildActivePowerUps(),
-                        ],
-                      ),
+                      builder: (_, __, ___) {
+                        if (_engine.isTutorial) {
+                          return _buildTutorialHud();
+                        }
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildTopHud(),
+                            if (_engine.state == GameState.playing)
+                              _buildComboBanner(),
+                            if (_engine.state == GameState.playing)
+                              _buildActivePowerUps(),
+                          ],
+                        );
+                      },
                     ),
                     Expanded(
                       child: AnimatedSwitcher(
@@ -1327,20 +1338,25 @@ class _GameScreenState extends State<GameScreen>
                             child: child,
                           ),
                         ),
-                        child: _engine.state == GameState.menu
+                        child: _engine.isTutorial && _engine.tutorialCompleted
                             ? KeyedSubtree(
-                                key: const ValueKey('menu_overlay'),
-                                child: _buildMenuOverlay(),
+                                key: const ValueKey('tutorial_done'),
+                                child: _buildTutorialDoneOverlay(),
                               )
-                            : (_engine.state == GameState.gameOver
+                            : (_engine.state == GameState.menu
                                 ? KeyedSubtree(
-                                    key: const ValueKey('gameover_overlay'),
-                                    child: _buildGameOverOverlay(),
+                                    key: const ValueKey('menu_overlay'),
+                                    child: _buildMenuOverlay(),
                                   )
-                                : const IgnorePointer(
-                                    key: ValueKey('playing_empty'),
-                                    child: SizedBox.expand(),
-                                  )),
+                                : (_engine.state == GameState.gameOver
+                                    ? KeyedSubtree(
+                                        key: const ValueKey('gameover_overlay'),
+                                        child: _buildGameOverOverlay(),
+                                      )
+                                    : const IgnorePointer(
+                                        key: ValueKey('playing_empty'),
+                                        child: SizedBox.expand(),
+                                      ))),
                       ),
                     ),
                   ],
@@ -1348,6 +1364,10 @@ class _GameScreenState extends State<GameScreen>
               ),
             ),
           ),
+
+          // First-launch interactive Tutorial prompt (with "Tekrar Gösterme" option)
+          if (_showTutorialPrompt && !_showIntro && _engine.state == GameState.menu)
+            _buildTutorialPromptOverlay(),
 
           // Cinematic Launch Intro
           if (_showIntro)
@@ -1363,11 +1383,378 @@ class _GameScreenState extends State<GameScreen>
                   setState(() {
                     _introReveal = 1.0;
                     _showIntro = false;
+                    if (!_tutorialDone) {
+                      _showTutorialPrompt = true;
+                    }
                   });
                 }
               },
             ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _markTutorialDone() async {
+    _tutorialDone = true;
+    await NativeBridge.setBool('tutorial_done', true);
+  }
+
+  Future<void> _shareScoreCard() async {
+    if (_sharingCard) return;
+    _sharingCard = true;
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    try {
+      final png = await renderOrbelisScoreCard(
+        theme: _theme,
+        score: _engine.score,
+        bestScore: _engine.activeModeBest,
+        maxCombo: _engine.maxCombo,
+        modeLabel: _modeName(_engine.mode),
+        isNewBest: _engine.isNewBest,
+      );
+      if (png != null) {
+        await NativeBridge.shareScoreCard(
+          png,
+          'Orbelis (${_modeName(_engine.mode)}): ${_engine.score} puan yaptım! Sen kaç yapabilirsin?',
+        );
+      }
+    } finally {
+      _sharingCard = false;
+    }
+  }
+
+  Widget _buildTutorialHud() {
+    final t = _theme;
+    const steps = [
+      (
+        'Sapanla Fırlat',
+        'Parmağını geri çek, hedef al ve üstteki yörüngeye bırak.',
+      ),
+      (
+        'Kombo Zinciri',
+        'Süre dolmadan hızlıca fırlatıp kombo çarpanını yükselt.',
+      ),
+      (
+        'Duvar Sekmesi',
+        'Kenar duvarlardan sektirerek ekstra elmas ve kombo kazan.',
+      ),
+      (
+        'Kırmızı Lazerler',
+        'Lazerlere değmeden açık boşluktan geç ve yörüngeye otur.',
+      ),
+    ];
+    final stepIdx = _engine.tutorialStep.clamp(0, steps.length - 1);
+    final info = steps[stepIdx];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 10, 14, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              // 4-step progress dots
+              Row(
+                children: List.generate(4, (i) {
+                  final done = i < _engine.tutorialStep || _engine.tutorialCompleted;
+                  final current = i == stepIdx && !_engine.tutorialCompleted;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    margin: const EdgeInsets.only(right: 6),
+                    width: current ? 22 : 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: done
+                          ? t.gold
+                          : (current
+                              ? t.primary
+                              : t.ink.withValues(alpha: 0.16)),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  );
+                }),
+              ),
+              const Spacer(),
+              // Quiet "Tekrar Gösterme" skip button
+              _ScaleTap(
+                onTap: () async {
+                  await _markTutorialDone();
+                  NativeBridge.playSound('shard');
+                  NativeBridge.hapticLight();
+                  if (!mounted) return;
+                  setState(() {
+                    _engine.resetWorld(toMenu: true);
+                    _blurCanvasTick.value++;
+                    _menuVeilCtrl.forward();
+                  });
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: t.surface.withValues(alpha: 0.88),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: t.ink.withValues(alpha: 0.08)),
+                  ),
+                  child: Text(
+                    'Tekrar Gösterme',
+                    style: TextStyle(
+                      color: t.ink.withValues(alpha: 0.72),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (!_engine.tutorialCompleted) ...[
+            const SizedBox(height: 10),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 240),
+              child: Container(
+                key: ValueKey(stepIdx),
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: t.surface.withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: t.ink.withValues(alpha: 0.08)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: t.isLight ? 0.08 : 0.35,
+                      ),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${stepIdx + 1}/4  ·  ${info.$1}',
+                      style: TextStyle(
+                        color: t.primary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      info.$2,
+                      style: TextStyle(
+                        color: t.ink,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTutorialPromptOverlay() {
+    final t = _theme;
+    return Container(
+      color: Colors.black.withValues(alpha: t.isLight ? 0.28 : 0.56),
+      alignment: Alignment.center,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 28),
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+        decoration: BoxDecoration(
+          color: t.surface.withValues(alpha: 0.97),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: t.ink.withValues(alpha: 0.08)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: t.isLight ? 0.14 : 0.48),
+              blurRadius: 32,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.explore_outlined, color: t.primary, size: 32),
+            const SizedBox(height: 10),
+            Text(
+              'Orbelis\'e Hoş Geldin',
+              style: TextStyle(
+                color: t.ink,
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '4 adımlı kısa etkileşimli eğitimle sapanı, komboyu ve lazerleri 20 saniyede keşfet.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: t.ink.withValues(alpha: 0.62),
+                fontSize: 13,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 22),
+            _ScaleTap(
+              onTap: () {
+                setState(() => _showTutorialPrompt = false);
+                _engine.startTutorial();
+              },
+              child: Container(
+                width: double.infinity,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: t.nodeBody,
+                  borderRadius: BorderRadius.circular(25),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'EĞİTİME BAŞLA',
+                  style: TextStyle(
+                    color: Color(0xFFF7F5F0),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2.0,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _ScaleTap(
+              onTap: () async {
+                await _markTutorialDone();
+                NativeBridge.playSound('shard');
+                NativeBridge.hapticLight();
+                if (mounted) {
+                  setState(() => _showTutorialPrompt = false);
+                }
+              },
+              child: Container(
+                width: double.infinity,
+                height: 44,
+                alignment: Alignment.center,
+                child: Text(
+                  'Tekrar Gösterme',
+                  style: TextStyle(
+                    color: t.ink.withValues(alpha: 0.62),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTutorialDoneOverlay() {
+    final t = _theme;
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 28),
+        padding: const EdgeInsets.fromLTRB(26, 26, 26, 20),
+        decoration: BoxDecoration(
+          color: t.surface.withValues(alpha: 0.97),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: t.gold.withValues(alpha: 0.35)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: t.isLight ? 0.14 : 0.48),
+              blurRadius: 34,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.workspace_premium_rounded, color: t.gold, size: 36),
+            const SizedBox(height: 10),
+            Text(
+              'Hazırsın!',
+              style: TextStyle(
+                color: t.ink,
+                fontSize: 24,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Tüm temel mekanikleri öğrendin. Artık gerçek tırmanış başlasın.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: t.ink.withValues(alpha: 0.62),
+                fontSize: 13.5,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 22),
+            _ScaleTap(
+              onTap: () async {
+                await _markTutorialDone();
+                _engine.startGame();
+              },
+              child: Container(
+                width: double.infinity,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: t.nodeBody,
+                  borderRadius: BorderRadius.circular(25),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'OYUNA BAŞLA',
+                  style: TextStyle(
+                    color: Color(0xFFF7F5F0),
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2.0,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _ScaleTap(
+              onTap: () async {
+                await _markTutorialDone();
+                NativeBridge.playSound('shard');
+                NativeBridge.hapticLight();
+                if (!mounted) return;
+                setState(() {
+                  _engine.resetWorld(toMenu: true);
+                  _blurCanvasTick.value++;
+                  _menuVeilCtrl.forward();
+                });
+              },
+              child: Container(
+                width: double.infinity,
+                height: 44,
+                alignment: Alignment.center,
+                child: Text(
+                  'Ana Ekrana Dön',
+                  style: TextStyle(
+                    color: t.ink.withValues(alpha: 0.62),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1828,15 +2215,38 @@ class _GameScreenState extends State<GameScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              _engine.isNewBest ? 'Yeni Rekor' : 'Tur Bitti',
-              style: TextStyle(
-                color: _engine.isNewBest
-                    ? _theme.gold
-                    : _theme.ink.withValues(alpha: 0.5),
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
+            SizedBox(
+              width: double.infinity,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Text(
+                    _engine.isNewBest ? 'Yeni Rekor' : 'Tur Bitti',
+                    style: TextStyle(
+                      color: _engine.isNewBest
+                          ? _theme.gold
+                          : _theme.ink.withValues(alpha: 0.5),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    child: _ScaleTap(
+                      onTap: _shareScoreCard,
+                      child: SizedBox(
+                        width: 38,
+                        height: 38,
+                        child: Icon(
+                          Icons.ios_share_rounded,
+                          color: _theme.ink.withValues(alpha: 0.65),
+                          size: 19,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 6),
@@ -2008,6 +2418,24 @@ class _GameScreenState extends State<GameScreen>
                     onTap: () {
                       _toggleMute();
                       setSheetState(() {});
+                    },
+                  ),
+                  Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                  _settingsRow(
+                    t: t,
+                    title: 'Eğitimi Tekrar Oyna',
+                    subtitle: '4 adımlı etkileşimli kontrol eğitimi',
+                    trailing: Icon(
+                      Icons.play_arrow_rounded,
+                      color: t.ink.withValues(alpha: 0.65),
+                      size: 22,
+                    ),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      setState(() {
+                        _showTutorialPrompt = false;
+                      });
+                      _engine.startTutorial();
                     },
                   ),
                   Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),

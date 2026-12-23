@@ -1,13 +1,16 @@
 package com.neonorbit.neon_orbit
 
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Bundle
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -93,6 +96,34 @@ class MainActivity : FlutterActivity() {
                         val level = call.argument<Int>("level") ?: 0
                         musicIntensity.set(level.coerceIn(0, 2))
                         result.success(null)
+                    }
+                    "shareScoreCard" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        val text = call.argument<String>("text") ?: "Orbelis"
+                        if (bytes != null) {
+                            try {
+                                val dir = File(cacheDir, "shared").apply { mkdirs() }
+                                val file = File(dir, "orbelis_score.png")
+                                file.writeBytes(bytes)
+                                val uri = FileProvider.getUriForFile(
+                                    this,
+                                    "${applicationContext.packageName}.fileprovider",
+                                    file
+                                )
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/png"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(intent, "Skoru Paylaş"))
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.success(false)
+                            }
+                        } else {
+                            result.success(false)
+                        }
                     }
                     else -> result.notImplemented()
                 }

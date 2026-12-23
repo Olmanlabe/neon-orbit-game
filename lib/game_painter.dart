@@ -239,8 +239,9 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 12. Translucent Glass Wave Tide (Classic & Daily only)
+    // 12. Translucent Glass Wave Tide (Classic & Daily only, never in Tutorial)
     if (engine.state != GameState.menu &&
+        !engine.isTutorial &&
         (engine.mode == GameMode.classic || engine.mode == GameMode.daily)) {
       _drawGlassWaveTide(canvas, size, scale, toScreenY(engine.tideY));
     }
@@ -315,6 +316,25 @@ class GamePainter extends CustomPainter {
             end: Alignment.bottomCenter,
             colors: [theme.gold.withValues(alpha: flashA), Colors.transparent],
           ).createShader(topRect),
+      );
+    }
+
+    // 16. Rising tide proximity danger pulse along bottom edge (zero blur pass)
+    if (engine.tideDangerIntensity > 0.04 &&
+        engine.state == GameState.playing &&
+        !engine.isTutorial) {
+      final pulse = 0.65 + 0.35 * sin(engine.time * 9.0);
+      final dangerA = 0.28 * engine.tideDangerIntensity * pulse;
+      final botH = size.height * 0.18;
+      final botRect = Rect.fromLTWH(0, size.height - botH, size.width, botH);
+      canvas.drawRect(
+        botRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [theme.danger.withValues(alpha: dangerA), Colors.transparent],
+          ).createShader(botRect),
       );
     }
   }
@@ -666,6 +686,21 @@ class GamePainter extends CustomPainter {
     final discR = capR * 0.68 * node.scaleSpring;
     final perfR = node.perfectRadius * scale * node.scaleSpring;
     final center = Offset(sx, sy);
+
+    // Architectural glide rail for horizontally drifting nodes
+    if (node.moveAmp > 5.0) {
+      final leftX = (node.baseX - node.moveAmp) * scale;
+      final rightX = (node.baseX + node.moveAmp) * scale;
+      final railPaint = Paint()
+        ..color = theme.ink.withValues(alpha: 0.16)
+        ..strokeWidth = 1.2 * scale
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(leftX, sy), Offset(rightX, sy), railPaint);
+      canvas.drawCircle(Offset(leftX, sy), 2.2 * scale,
+          Paint()..color = theme.accent.withValues(alpha: 0.45));
+      canvas.drawCircle(Offset(rightX, sy), 2.2 * scale,
+          Paint()..color = theme.accent.withValues(alpha: 0.45));
+    }
 
     // Elastic landing resonance ring
     if (node.landAnim > 0.02) {

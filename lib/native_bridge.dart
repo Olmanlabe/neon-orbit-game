@@ -83,6 +83,18 @@ class NativeBridge {
     _channel.invokeMethod('setMusicIntensity', {'level': level}).catchError((_) {});
   }
 
+  static Future<bool> shareScoreCard(Uint8List pngBytes, String text) async {
+    try {
+      final res = await _channel.invokeMethod<bool>('shareScoreCard', {
+        'bytes': pngBytes,
+        'text': text,
+      });
+      return res ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static void hapticLight() => HapticFeedback.lightImpact();
   static void hapticMedium() => HapticFeedback.mediumImpact();
   static void hapticHeavy() => HapticFeedback.heavyImpact();
