@@ -57,8 +57,11 @@ class _ShopScreenState extends State<ShopScreen>
     super.dispose();
   }
 
+  bool get _isDev => widget.engine.devMode;
+
   Future<void> _handleThemeTap(int idx) async {
-    final unlocked = widget.engine.profile.unlockedThemes.contains(idx);
+    final unlocked =
+        _isDev || widget.engine.profile.unlockedThemes.contains(idx);
     final cost = gameThemes[idx].cost;
     if (!unlocked && widget.engine.totalShards < cost) {
       NativeBridge.hapticLight();
@@ -74,10 +77,10 @@ class _ShopScreenState extends State<ShopScreen>
   Future<void> _handleSkinTap(int idx) async {
     final p = widget.engine.profile;
     final item = orbSkins[idx];
-    final unlocked = p.unlockedSkins.contains(idx);
+    final unlocked = _isDev || p.unlockedSkins.contains(idx);
     if (unlocked) {
       p.selectedSkinIdx = idx;
-      await NativeBridge.setInt('selected_skin', idx);
+      if (!_isDev) await NativeBridge.setInt('selected_skin', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
     } else if (widget.engine.totalShards >= item.cost) {
@@ -99,10 +102,10 @@ class _ShopScreenState extends State<ShopScreen>
   Future<void> _handleTrailTap(int idx) async {
     final p = widget.engine.profile;
     final item = trailStyles[idx];
-    final unlocked = p.unlockedTrails.contains(idx);
+    final unlocked = _isDev || p.unlockedTrails.contains(idx);
     if (unlocked) {
       p.selectedTrailIdx = idx;
-      await NativeBridge.setInt('selected_trail', idx);
+      if (!_isDev) await NativeBridge.setInt('selected_trail', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
     } else if (widget.engine.totalShards >= item.cost) {
@@ -124,10 +127,10 @@ class _ShopScreenState extends State<ShopScreen>
   Future<void> _handleNodeTap(int idx) async {
     final p = widget.engine.profile;
     final item = nodeStyles[idx];
-    final unlocked = p.unlockedNodes.contains(idx);
+    final unlocked = _isDev || p.unlockedNodes.contains(idx);
     if (unlocked) {
       p.selectedNodeIdx = idx;
-      await NativeBridge.setInt('selected_node', idx);
+      if (!_isDev) await NativeBridge.setInt('selected_node', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
     } else if (widget.engine.totalShards >= item.cost) {
@@ -149,10 +152,10 @@ class _ShopScreenState extends State<ShopScreen>
   Future<void> _handleImpactTap(int idx) async {
     final p = widget.engine.profile;
     final item = impactStyles[idx];
-    final unlocked = p.unlockedImpacts.contains(idx);
+    final unlocked = _isDev || p.unlockedImpacts.contains(idx);
     if (unlocked) {
       p.selectedImpactIdx = idx;
-      await NativeBridge.setInt('selected_impact', idx);
+      if (!_isDev) await NativeBridge.setInt('selected_impact', idx);
       NativeBridge.playSound('shard');
       NativeBridge.hapticLight();
     } else if (widget.engine.totalShards >= item.cost) {
@@ -169,6 +172,200 @@ class _ShopScreenState extends State<ShopScreen>
     }
     widget.onProfileUpdated();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _openPromoDialog() async {
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    final ctrl = TextEditingController();
+    String? feedback;
+    bool isSuccess = false;
+
+    await showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Promosyon Kodu',
+      barrierColor: Colors.black.withValues(alpha: _theme.isLight ? 0.30 : 0.60),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, __, ___) => const SizedBox.shrink(),
+      transitionBuilder: (ctx, anim, _, __) {
+        final fade = CurvedAnimation(parent: anim, curve: Curves.easeOut);
+        final scale = CurvedAnimation(
+          parent: anim,
+          curve: Curves.easeOutBack,
+          reverseCurve: Curves.easeInCubic,
+        );
+        final t = _theme;
+        return FadeTransition(
+          opacity: fade,
+          child: Center(
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.92, end: 1.0).animate(scale),
+              child: StatefulBuilder(
+                builder: (ctx, setDlgState) {
+                  Future<void> submit() async {
+                    final code = ctrl.text.trim().toUpperCase();
+                    if (code.isEmpty) return;
+                    if (_isDev) {
+                      setDlgState(() {
+                        isSuccess = false;
+                        feedback = 'Geliştirici modunda kod kullanılamaz.';
+                      });
+                      NativeBridge.hapticLight();
+                      return;
+                    }
+                    final reward = promoCodeRewards[code];
+                    if (reward == null) {
+                      setDlgState(() {
+                        isSuccess = false;
+                        feedback = 'Geçersiz promosyon kodu.';
+                      });
+                      NativeBridge.hapticLight();
+                      return;
+                    }
+                    if (widget.engine.profile.redeemedPromos.contains(code)) {
+                      setDlgState(() {
+                        isSuccess = false;
+                        feedback = 'Bu kod daha önce kullanıldı.';
+                      });
+                      NativeBridge.hapticLight();
+                      return;
+                    }
+                    widget.engine.totalShards += reward;
+                    await NativeBridge.setInt(
+                        'total_shards', widget.engine.totalShards);
+                    await widget.engine.profile.saveRedeemPromo(code);
+                    NativeBridge.playSound('unlock');
+                    NativeBridge.hapticMedium();
+                    widget.onProfileUpdated();
+                    if (mounted) setState(() {});
+                    setDlgState(() {
+                      isSuccess = true;
+                      feedback = '+$reward ♦ hesabına eklendi!';
+                      ctrl.clear();
+                    });
+                  }
+
+                  return Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      width: MediaQuery.of(ctx).size.width - 48,
+                      constraints: const BoxConstraints(maxWidth: 350),
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                      decoration: BoxDecoration(
+                        color: t.surface,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: t.ink.withValues(alpha: 0.08),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                'Promosyon Kodu',
+                                style: TextStyle(
+                                  color: t.ink,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Spacer(),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => Navigator.of(ctx).pop(),
+                                child: SizedBox(
+                                  width: 36,
+                                  height: 36,
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    color: t.ink.withValues(alpha: 0.6),
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: ctrl,
+                            autofocus: true,
+                            textCapitalization: TextCapitalization.characters,
+                            style: TextStyle(
+                              color: t.ink,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.5,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Kodu girin',
+                              hintStyle: TextStyle(
+                                color: t.ink.withValues(alpha: 0.35),
+                                letterSpacing: 0.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              filled: true,
+                              fillColor: t.ink.withValues(alpha: 0.05),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                            onSubmitted: (_) => submit(),
+                          ),
+                          if (feedback != null) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              feedback!,
+                              style: TextStyle(
+                                color: isSuccess ? t.gold : t.danger,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: submit,
+                            child: Container(
+                              width: double.infinity,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: t.nodeBody,
+                                borderRadius: BorderRadius.circular(23),
+                              ),
+                              alignment: Alignment.center,
+                              child: const Text(
+                                'KULLAN',
+                                style: TextStyle(
+                                  color: Color(0xFFF7F5F0),
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.8,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    ctrl.dispose();
   }
 
   @override
@@ -189,7 +386,7 @@ class _ShopScreenState extends State<ShopScreen>
             children: [
               // Clean editorial top navigation bar
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 18, 6),
+                padding: const EdgeInsets.fromLTRB(8, 8, 16, 6),
                 child: Row(
                   children: [
                     GestureDetector(
@@ -215,7 +412,67 @@ class _ShopScreenState extends State<ShopScreen>
                         letterSpacing: -0.3,
                       ),
                     ),
+                    if (_isDev) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.primary.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'DEV',
+                          style: TextStyle(
+                            color: t.primary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                      ),
+                    ],
                     const Spacer(),
+                    // Small Promo Code button
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _openPromoDialog,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.surface.withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: t.ink.withValues(alpha: 0.08),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.confirmation_number_outlined,
+                              color: t.ink.withValues(alpha: 0.72),
+                              size: 14,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Kod',
+                              style: TextStyle(
+                                color: t.ink.withValues(alpha: 0.82),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -384,7 +641,7 @@ class _ShopScreenState extends State<ShopScreen>
       itemBuilder: (_, i) {
         if (_category == 0) {
           final pal = gameThemes[i].resolved(widget.isDarkMode);
-          final unlocked = p.unlockedThemes.contains(i);
+          final unlocked = _isDev || p.unlockedThemes.contains(i);
           final selected = _themeIdx == i;
           return _gridCard(
             t: t,
@@ -410,7 +667,7 @@ class _ShopScreenState extends State<ShopScreen>
             subtitle: s.desc,
             cost: s.cost,
             isLuxury: s.cost >= 750,
-            unlocked: p.unlockedSkins.contains(i),
+            unlocked: _isDev || p.unlockedSkins.contains(i),
             selected: p.selectedSkinIdx == i,
             preview: CosmeticPreviewBox(
               theme: t,
@@ -428,7 +685,7 @@ class _ShopScreenState extends State<ShopScreen>
             subtitle: tr.desc,
             cost: tr.cost,
             isLuxury: tr.cost >= 720,
-            unlocked: p.unlockedTrails.contains(i),
+            unlocked: _isDev || p.unlockedTrails.contains(i),
             selected: p.selectedTrailIdx == i,
             preview: CosmeticPreviewBox(
               theme: t,
@@ -446,7 +703,7 @@ class _ShopScreenState extends State<ShopScreen>
             subtitle: ns.desc,
             cost: ns.cost,
             isLuxury: ns.cost >= 800,
-            unlocked: p.unlockedNodes.contains(i),
+            unlocked: _isDev || p.unlockedNodes.contains(i),
             selected: p.selectedNodeIdx == i,
             preview: CosmeticPreviewBox(
               theme: t,
@@ -464,7 +721,7 @@ class _ShopScreenState extends State<ShopScreen>
             subtitle: imp.desc,
             cost: imp.cost,
             isLuxury: imp.cost >= 750,
-            unlocked: p.unlockedImpacts.contains(i),
+            unlocked: _isDev || p.unlockedImpacts.contains(i),
             selected: p.selectedImpactIdx == i,
             preview: CosmeticPreviewBox(
               theme: t,

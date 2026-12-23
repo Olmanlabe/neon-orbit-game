@@ -257,6 +257,11 @@ const List<MasteryBadge> masteryBadges = [
   ),
 ];
 
+const Map<String, int> promoCodeRewards = {
+  'ORBELISVIP': 25000,
+  'ORBELIS250': 250,
+};
+
 class PersistentProfile {
   Set<int> unlockedThemes = {0};
   Set<int> unlockedSkins = {0};
@@ -264,6 +269,7 @@ class PersistentProfile {
   Set<int> unlockedNodes = {0};
   Set<int> unlockedImpacts = {0};
   Set<String> unlockedBadges = {};
+  Set<String> redeemedPromos = {};
 
   int selectedSkinIdx = 0;
   int selectedTrailIdx = 0;
@@ -311,6 +317,11 @@ class PersistentProfile {
     unlockedBadges =
         badgesStr.split(',').where((e) => e.isNotEmpty).toSet();
 
+    final promosStr =
+        await NativeBridge.getString('redeemed_promos', defaultValue: '');
+    redeemedPromos =
+        promosStr.split(',').where((e) => e.isNotEmpty).toSet();
+
     final topStr = await NativeBridge.getString('top_scores', defaultValue: '');
     topScores = topStr
         .split(',')
@@ -322,6 +333,11 @@ class PersistentProfile {
   Future<void> saveUnlockBadge(String id) async {
     unlockedBadges.add(id);
     await NativeBridge.setString('unlocked_badges', unlockedBadges.join(','));
+  }
+
+  Future<void> saveRedeemPromo(String code) async {
+    redeemedPromos.add(code);
+    await NativeBridge.setString('redeemed_promos', redeemedPromos.join(','));
   }
 
   Set<int> _parseSet(String raw) {

@@ -285,6 +285,7 @@ class GameEngine {
 
   GameState state = GameState.menu;
   GameMode mode = GameMode.classic;
+  bool devMode = false;
 
   int score = 0;
   int bestScore = 0;
@@ -539,12 +540,16 @@ class GameEngine {
 
   void startGame() {
     resetWorld(toMenu: false);
-    profile.totalGames += 1;
+    if (!devMode) {
+      profile.totalGames += 1;
+    }
     NativeBridge.playSound('launch');
     NativeBridge.hapticLight();
     onStateChanged?.call();
     Future.delayed(const Duration(milliseconds: 70), () {
-      profile.saveStats();
+      if (!devMode) {
+        profile.saveStats();
+      }
       if (state == GameState.playing) {
         NativeBridge.startMusic();
         _syncMusicIntensity();
@@ -556,14 +561,16 @@ class GameEngine {
       mode != GameMode.sprint &&
       mode != GameMode.zen &&
       !usedRevive &&
-      totalShards >= reviveCost &&
+      (devMode || totalShards >= reviveCost) &&
       state == GameState.gameOver;
 
   void revive(GameTheme theme) {
     if (!canRevive()) return;
-    totalShards -= reviveCost;
+    if (!devMode) {
+      totalShards -= reviveCost;
+      NativeBridge.setInt('total_shards', totalShards);
+    }
     usedRevive = true;
-    NativeBridge.setInt('total_shards', totalShards);
 
     OrbitNode target = currentNode;
     double bestDist = double.infinity;
@@ -892,7 +899,7 @@ class GameEngine {
 
     currentNode.applyImpulse(-orbVx * 0.09, -orbVy * 0.09, -2.4);
 
-    profile.totalLaunches += 1;
+    if (!devMode) profile.totalLaunches += 1;
     NativeBridge.playSound('launch');
     NativeBridge.hapticLight();
     _spawnBurst(orbX, orbY, theme.primary, 12 + min(combo, 6) * 2, speed: 165);
@@ -1334,7 +1341,7 @@ class GameEngine {
           if (dx * dx + dy * dy <= 24.0 * 24.0) {
             sh.collected = true;
             runShards += 1;
-            totalShards += 1;
+            if (!devMode) totalShards += 1;
             final pts = isFever ? 30 : 15;
             score += pts;
             _checkBestScore();
@@ -1388,7 +1395,7 @@ class GameEngine {
                 const smashPts = 50;
                 score += smashPts;
                 _checkBestScore();
-                profile.totalShieldsSmashed += 1;
+                if (!devMode) profile.totalShieldsSmashed += 1;
                 _progressMission(MissionKind.smashShield, 1, theme);
                 shakeIntensity = 9.0;
                 NativeBridge.playSound('smash');
@@ -1439,7 +1446,7 @@ class GameEngine {
               }
             } else if (_isNearShield(entryAngle, node)) {
               score += 30;
-              profile.totalCloseCalls += 1;
+              if (!devMode) profile.totalCloseCalls += 1;
               _progressMission(MissionKind.nearMiss, 1, theme);
               floatingTexts.add(FloatingText(
                 text: 'KIL PAYI! +30',
@@ -1597,7 +1604,7 @@ class GameEngine {
       comboTimeLeft = comboMaxTime;
       comboPopAnim = 1.0;
       if (combo > maxCombo) maxCombo = combo;
-      if (combo > profile.allTimeMaxCombo) profile.allTimeMaxCombo = combo;
+      if (!devMode && combo > profile.allTimeMaxCombo) profile.allTimeMaxCombo = combo;
       _progressMission(MissionKind.perfectStreak, combo, theme, absolute: true);
       _syncMusicIntensity();
     }
@@ -1700,7 +1707,7 @@ class GameEngine {
         fontSize: 16,
       ));
     } else if (isCloseCall) {
-      profile.totalCloseCalls += 1;
+      if (!devMode) profile.totalCloseCalls += 1;
       _progressMission(MissionKind.nearMiss, 1, theme);
       final pts = 15 * mult;
       score += pts;
@@ -1732,7 +1739,7 @@ class GameEngine {
   }
 
   void _checkBadges(GameTheme theme) {
-    if (mode == GameMode.zen) return;
+    if (devMode || mode == GameMode.zen) return;
     final checks = <(String, bool)>[
       ('first_climb', score >= 500),
       ('combo_master', combo >= 8 || profile.allTimeMaxCombo >= 8),
@@ -1767,7 +1774,7 @@ class GameEngine {
     GameTheme theme, {
     bool absolute = false,
   }) {
-    if (mode == GameMode.zen) return;
+    if (devMode || mode == GameMode.zen) return;
     final m = profile.currentMission;
     if (m.kind != kind) return;
     if (absolute) {
@@ -1824,6 +1831,7 @@ class GameEngine {
   }
 
   void _checkBestScore() {
+    if (devMode) return;
     if (mode == GameMode.daily) {
       if (score > dailyBest) {
         dailyBest = score;
@@ -1875,15 +1883,17 @@ class GameEngine {
       fontSize: 18,
       maxLife: 1.0,
     ));
-    if (mode != GameMode.zen) {
-      profile.recordScore(score);
+    if (!devMode) {
+      if (mode != GameMode.zen) {
+        profile.recordScore(score);
+      }
+      profile.saveStats();
+      NativeBridge.setInt('best_score', bestScore);
+      NativeBridge.setInt('daily_best_$todayDateKey', dailyBest);
+      NativeBridge.setInt('sprint_best', sprintBest);
+      NativeBridge.setInt('best_height', bestHeight.round());
+      NativeBridge.setInt('total_shards', totalShards);
     }
-    profile.saveStats();
-    NativeBridge.setInt('best_score', bestScore);
-    NativeBridge.setInt('daily_best_$todayDateKey', dailyBest);
-    NativeBridge.setInt('sprint_best', sprintBest);
-    NativeBridge.setInt('best_height', bestHeight.round());
-    NativeBridge.setInt('total_shards', totalShards);
     onStateChanged?.call();
   }
 

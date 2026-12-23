@@ -196,7 +196,236 @@ class _GameScreenState extends State<GameScreen>
     });
   }
 
+  static const String _devPassword = 'ORB7492';
+  int _snapThemeIdx = 0;
+  int _snapSkinIdx = 0;
+  int _snapTrailIdx = 0;
+  int _snapNodeIdx = 0;
+  int _snapImpactIdx = 0;
+
+  void _enterDevMode() {
+    final p = _engine.profile;
+    _snapThemeIdx = _selectedThemeIdx;
+    _snapSkinIdx = p.selectedSkinIdx;
+    _snapTrailIdx = p.selectedTrailIdx;
+    _snapNodeIdx = p.selectedNodeIdx;
+    _snapImpactIdx = p.selectedImpactIdx;
+    setState(() {
+      _engine.devMode = true;
+    });
+    _hudTick.value++;
+    _frameTick.value++;
+    _blurCanvasTick.value++;
+    NativeBridge.playSound('unlock');
+    NativeBridge.hapticMedium();
+  }
+
+  void _exitDevMode() {
+    final p = _engine.profile;
+    setState(() {
+      _engine.devMode = false;
+      _selectedThemeIdx = _snapThemeIdx;
+      p.selectedSkinIdx = _snapSkinIdx;
+      p.selectedTrailIdx = _snapTrailIdx;
+      p.selectedNodeIdx = _snapNodeIdx;
+      p.selectedImpactIdx = _snapImpactIdx;
+      if (_engine.state != GameState.menu) {
+        NativeBridge.stopMusic();
+        _engine.resetWorld(toMenu: true);
+        _menuVeilCtrl.forward();
+      }
+    });
+    _hudTick.value++;
+    _frameTick.value++;
+    _blurCanvasTick.value++;
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+  }
+
+  Future<bool> _promptDevPassword(BuildContext parentCtx) async {
+    final ctrl = TextEditingController();
+    String? errorMsg;
+    bool unlocked = false;
+
+    await showGeneralDialog(
+      context: parentCtx,
+      barrierDismissible: true,
+      barrierLabel: 'Geliştirici Şifresi',
+      barrierColor: Colors.black.withValues(alpha: _theme.isLight ? 0.32 : 0.62),
+      transitionDuration: const Duration(milliseconds: 210),
+      pageBuilder: (_, __, ___) => const SizedBox.shrink(),
+      transitionBuilder: (ctx, anim, _, __) {
+        final fade = CurvedAnimation(parent: anim, curve: Curves.easeOut);
+        final scale = CurvedAnimation(
+          parent: anim,
+          curve: Curves.easeOutBack,
+          reverseCurve: Curves.easeInCubic,
+        );
+        final t = _theme;
+        return FadeTransition(
+          opacity: fade,
+          child: Center(
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.92, end: 1.0).animate(scale),
+              child: StatefulBuilder(
+                builder: (ctx, setDlgState) {
+                  void verify() {
+                    final entered = ctrl.text.trim().toUpperCase();
+                    if (entered == _devPassword) {
+                      unlocked = true;
+                      Navigator.of(ctx).pop();
+                    } else {
+                      NativeBridge.hapticLight();
+                      setDlgState(() {
+                        errorMsg = 'Hatalı şifre.';
+                      });
+                    }
+                  }
+
+                  return Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      width: MediaQuery.of(ctx).size.width - 48,
+                      constraints: const BoxConstraints(maxWidth: 340),
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                      decoration: BoxDecoration(
+                        color: t.surface,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: t.ink.withValues(alpha: 0.08),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                'Geliştirici Modu',
+                                style: TextStyle(
+                                  color: t.ink,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Spacer(),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => Navigator.of(ctx).pop(),
+                                child: SizedBox(
+                                  width: 36,
+                                  height: 36,
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    color: t.ink.withValues(alpha: 0.6),
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Bu modda tüm içerikler açılır ve skor/başarımlar kaydedilmez.',
+                            style: TextStyle(
+                              color: t.ink.withValues(alpha: 0.55),
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: ctrl,
+                            autofocus: true,
+                            obscureText: true,
+                            textCapitalization: TextCapitalization.characters,
+                            style: TextStyle(
+                              color: t.ink,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 2.0,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Şifre',
+                              hintStyle: TextStyle(
+                                color: t.ink.withValues(alpha: 0.35),
+                                letterSpacing: 0.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              filled: true,
+                              fillColor: t.ink.withValues(alpha: 0.05),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                            onSubmitted: (_) => verify(),
+                          ),
+                          if (errorMsg != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              errorMsg!,
+                              style: TextStyle(
+                                color: t.danger,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: verify,
+                            child: Container(
+                              width: double.infinity,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                color: t.nodeBody,
+                                borderRadius: BorderRadius.circular(23),
+                              ),
+                              alignment: Alignment.center,
+                              child: const Text(
+                                'GİRİŞ YAP',
+                                style: TextStyle(
+                                  color: Color(0xFFF7F5F0),
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.8,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    ctrl.dispose();
+    return unlocked;
+  }
+
   Future<void> _selectTheme(int idx) async {
+    if (_engine.devMode) {
+      if (!mounted) return;
+      setState(() {
+        _selectedThemeIdx = idx;
+        NativeBridge.playSound('shard');
+        NativeBridge.hapticLight();
+      });
+      _frameTick.value++;
+      _blurCanvasTick.value++;
+      return;
+    }
     final t = gameThemes[idx];
     final unlocked = _engine.profile.unlockedThemes.contains(idx);
     if (!unlocked) {
@@ -215,6 +444,8 @@ class _GameScreenState extends State<GameScreen>
       NativeBridge.playSound(unlocked ? 'shard' : 'unlock');
       NativeBridge.hapticLight();
     });
+    _frameTick.value++;
+    _blurCanvasTick.value++;
   }
 
   Future<void> _openShopScreen() async {
@@ -889,6 +1120,28 @@ class _GameScreenState extends State<GameScreen>
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      if (_engine.devMode) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _theme.primary.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            'DEV',
+                            style: TextStyle(
+                              color: _theme.primary,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 2),
@@ -1385,6 +1638,27 @@ class _GameScreenState extends State<GameScreen>
                     onTap: () {
                       _toggleMute();
                       setSheetState(() {});
+                    },
+                  ),
+                  Divider(height: 1, color: t.ink.withValues(alpha: 0.08)),
+                  _settingsRow(
+                    t: t,
+                    title: 'Geliştirici Modu',
+                    subtitle: _engine.devMode
+                        ? 'Aktif · Kayıtlar korunuyor'
+                        : 'Şifreli test modu',
+                    trailing: _cleanSwitch(t, _engine.devMode),
+                    onTap: () async {
+                      if (_engine.devMode) {
+                        _exitDevMode();
+                        setSheetState(() {});
+                      } else {
+                        final ok = await _promptDevPassword(ctx);
+                        if (ok) {
+                          _enterDevMode();
+                          setSheetState(() {});
+                        }
+                      }
                     },
                   ),
                   if (isPlaying) ...[
