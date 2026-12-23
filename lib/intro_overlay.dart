@@ -3,18 +3,40 @@ import 'package:flutter/material.dart';
 import 'native_bridge.dart';
 import 'themes.dart';
 
+/// Shared exact vertical offset (below SafeArea top) for the "ORBELIS" wordmark
+/// so the intro glides pixel-for-pixel into the exact main menu header position
+/// with zero snap or teleport.
+const double kOrbelisTitleTopOffset = 94.0;
+
+TextStyle orbelisTitleStyle({
+  required Color color,
+  double letterSpacing = 6.5,
+}) {
+  return TextStyle(
+    color: color,
+    fontSize: 38,
+    fontWeight: FontWeight.w300,
+    letterSpacing: letterSpacing,
+    height: 1.0,
+    decoration: TextDecoration.none,
+  );
+}
+
 /// Multi-stage cinematic launch intro for Orbelis:
-/// 0.00 - 0.08: Ultra-brief black screen
-/// 0.08 - 0.40: Golden spark -> orbital ring draws itself -> glowing orb sweeps with comet tail
-/// 0.40 - 0.64: Ring expands & dissolves; "ORBELIS" materializes at center with golden bar
-/// 0.64 - 1.00: "ORBELIS" glides smoothly upward to menu header while black backdrop fades into live main screen
+/// 0.00 - 0.07: Ultra-brief black screen
+/// 0.07 - 0.38: Golden spark -> orbital ring draws itself -> glowing orb sweeps with comet tail
+/// 0.38 - 0.62: Ring expands & dissolves; "ORBELIS" materializes at center
+/// 0.62 - 1.00: "ORBELIS" glides smoothly to kOrbelisTitleTopOffset while black backdrop
+///              fades smoothly into the frosted live main screen (notifying parent for UI fade-in)
 class LaunchIntroOverlay extends StatefulWidget {
   final GameTheme theme;
+  final ValueChanged<double>? onRevealProgress;
   final VoidCallback onFinished;
 
   const LaunchIntroOverlay({
     super.key,
     required this.theme,
+    this.onRevealProgress,
     required this.onFinished,
   });
 
@@ -26,22 +48,31 @@ class _LaunchIntroOverlayState extends State<LaunchIntroOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
   bool _chimePlayed = false;
+  double _lastReveal = -1.0;
 
   @override
   void initState() {
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2800),
+      duration: const Duration(milliseconds: 2700),
     )
       ..addListener(() {
-        if (!_chimePlayed && _ctrl.value >= 0.38) {
+        if (!_chimePlayed && _ctrl.value >= 0.36) {
           _chimePlayed = true;
           NativeBridge.playSound('unlock');
+        }
+        final reveal = Curves.easeOutCubic.transform(
+          _interval(_ctrl.value, 0.66, 0.98),
+        );
+        if ((reveal - _lastReveal).abs() > 0.005) {
+          _lastReveal = reveal;
+          widget.onRevealProgress?.call(reveal);
         }
       })
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed) {
+          widget.onRevealProgress?.call(1.0);
           widget.onFinished();
         }
       })
@@ -64,24 +95,24 @@ class _LaunchIntroOverlayState extends State<LaunchIntroOverlay>
   Widget build(BuildContext context) {
     final topPad = MediaQuery.of(context).padding.top;
     final screenH = MediaQuery.of(context).size.height;
-    // Target Y matches exact main menu title position (SafeArea top + HUD ~68 + 42)
-    final targetTopY = topPad + 108.0;
-    final centerY = screenH * 0.46;
+    final targetTopY = topPad + kOrbelisTitleTopOffset;
+    // Center Y accounts for the 38px text height so it sits visually dead-center
+    final centerY = screenH * 0.46 - 19.0;
 
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) {
         final v = _ctrl.value;
 
-        // Backdrop fade: stays solid obsidian-black until 0.62, then slowly reveals live main screen
-        final bgReveal = Curves.easeInOut.transform(_interval(v, 0.62, 0.98));
+        // Backdrop fade: solid obsidian-black until 0.62, then smoothly reveals main screen
+        final bgReveal = Curves.easeInOutCubic.transform(_interval(v, 0.62, 0.96));
         final bgOpacity = (1.0 - bgReveal).clamp(0.0, 1.0);
 
-        // Title appear (0.36..0.56) and upward glide (0.62..0.96)
+        // Title appear (0.35..0.55) and upward glide (0.60..0.95)
         final titleAppear =
-            Curves.easeOutCubic.transform(_interval(v, 0.36, 0.56));
+            Curves.easeOutCubic.transform(_interval(v, 0.35, 0.55));
         final titleGlide =
-            Curves.easeInOutCubic.transform(_interval(v, 0.62, 0.96));
+            Curves.easeInOutCubic.transform(_interval(v, 0.60, 0.95));
         final titleY = centerY + (targetTopY - centerY) * titleGlide;
         final letterSpace = 14.0 - 7.5 * titleAppear;
         final titleColor = Color.lerp(
@@ -91,12 +122,12 @@ class _LaunchIntroOverlayState extends State<LaunchIntroOverlay>
         )!;
 
         return IgnorePointer(
-          ignoring: bgReveal > 0.75,
+          ignoring: bgReveal > 0.72,
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Black curtain fading slowly into live main screen
-              if (bgOpacity > 0.005)
+              // Black curtain fading slowly into the frosted live main screen
+              if (bgOpacity > 0.004)
                 Container(
                   color: const Color(0xFF07080C).withValues(alpha: bgOpacity),
                 ),
@@ -112,7 +143,7 @@ class _LaunchIntroOverlayState extends State<LaunchIntroOverlay>
                 size: Size.infinite,
               ),
 
-              // Title "ORBELIS" appearing at center then gliding smoothly up to header
+              // Title "ORBELIS" gliding pixel-perfectly into main menu header position
               if (titleAppear > 0.01)
                 Positioned(
                   left: 0,
@@ -123,12 +154,9 @@ class _LaunchIntroOverlayState extends State<LaunchIntroOverlay>
                     child: Text(
                       'ORBELIS',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: orbelisTitleStyle(
                         color: titleColor,
-                        fontSize: 38,
-                        fontWeight: FontWeight.w300,
                         letterSpacing: letterSpace,
-                        decoration: TextDecoration.none,
                       ),
                     ),
                   ),
@@ -162,14 +190,14 @@ class _IntroFxPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (progress < 0.07 || progress > 0.78) return;
+    if (progress < 0.06 || progress > 0.78) return;
 
     final cx = size.width / 2;
     final cy = size.height * 0.46;
     final center = Offset(cx, cy);
 
-    // Phase 1: Initial spark ignition (0.07..0.20)
-    final sparkIn = Curves.easeOut.transform(_iv(0.07, 0.16));
+    // Phase 1: Initial spark ignition (0.06..0.22)
+    final sparkIn = Curves.easeOut.transform(_iv(0.06, 0.16));
     final sparkFade = 1.0 - Curves.easeIn.transform(_iv(0.18, 0.34));
     if (sparkIn > 0 && sparkFade > 0) {
       final sr = 6.0 + sparkIn * 24.0;
@@ -237,7 +265,6 @@ class _IntroFxPainter extends CustomPainter {
       final orbAlpha = 1.0 - Curves.easeIn.transform(_iv(0.36, 0.50));
       if (orbT > 0 && orbAlpha > 0.01) {
         final headAngle = -pi / 2 + orbT * 2.45 * pi;
-        // Silky comet tail behind orb
         for (int i = 1; i <= 16; i++) {
           final tailFrac = 1.0 - i / 17.0;
           final a = headAngle - i * 0.095;
