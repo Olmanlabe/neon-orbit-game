@@ -166,13 +166,51 @@ class EnergyShard {
   double y;
   bool collected;
   double phase;
+  double? startX;
+  double? startY;
+  double? targetX;
+  double? targetY;
+  double spawnDelay;
+  double spawnProgress;
+  double spawnScale;
 
   EnergyShard({
     required this.x,
     required this.y,
     this.collected = false,
     this.phase = 0,
+    this.startX,
+    this.startY,
+    this.targetX,
+    this.targetY,
+    this.spawnDelay = 0.0,
+    this.spawnProgress = 1.0,
+    this.spawnScale = 1.0,
   });
+
+  void updateAnim(double dt) {
+    if (spawnProgress >= 1.0 || targetX == null || targetY == null) {
+      spawnScale = 1.0;
+      return;
+    }
+    if (spawnDelay > 0) {
+      spawnDelay = max(0.0, spawnDelay - dt);
+      spawnScale = 0.0;
+      return;
+    }
+    spawnProgress = (spawnProgress + dt * 2.35).clamp(0.0, 1.0);
+    // Smooth easeOutCubic position glide + subtle easeOutBack scale pop
+    final t = spawnProgress;
+    final posEase = 1.0 - pow(1.0 - t, 3).toDouble();
+    final sx = startX ?? x;
+    final sy = startY ?? y;
+    x = sx + (targetX! - sx) * posEase;
+    y = sy + (targetY! - sy) * posEase;
+    const c1 = 1.70158;
+    const c3 = c1 + 1.0;
+    final back = 1.0 + c3 * pow(t - 1.0, 3).toDouble() + c1 * pow(t - 1.0, 2).toDouble();
+    spawnScale = back.clamp(0.0, 1.25);
+  }
 }
 
 class PowerUpItem {
@@ -1093,6 +1131,11 @@ class GameEngine {
     for (final g in barriers) {
       if (g.flashAnim > 0) g.flashAnim = max(0.0, g.flashAnim - dt * 3.0);
     }
+    for (final sh in shards) {
+      if (!sh.collected && sh.spawnProgress < 1.0) {
+        sh.updateAnim(dt);
+      }
+    }
 
     _updateEffects(dt);
 
@@ -1768,14 +1811,39 @@ class GameEngine {
         maxLife: 0.72,
         color: theme.gold,
       ));
-      // Scatter 6 collectible golden crystals around the orbit & upper arc
+      // Find the next node above to lay out a clean 6-crystal golden flight path toward it
+      OrbitNode? nextNode;
+      for (final n in nodes) {
+        if (n.index == node.index + 1) {
+          nextNode = n;
+          break;
+        }
+      }
+      final destX = nextNode?.baseX ?? logicalWidth / 2;
+      final destY = nextNode?.y ?? (node.y + 185.0);
+      final dx = destX - node.x;
+      final dy = destY - node.y;
+      // Subtle graceful arc matching natural slingshot trajectory
+      final arcSide = dx >= 0 ? -1.0 : 1.0;
+
       for (int k = 0; k < 6; k++) {
-        final a = k * (2 * pi / 6) + 0.25;
-        final distR = node.orbitRadius + (k.isEven ? 14.0 : 34.0);
-        final sx = (node.x + cos(a) * distR)
-            .clamp(wallMargin + 22.0, logicalWidth - wallMargin - 22.0);
-        final sy = node.y + sin(a) * distR;
-        shards.add(EnergyShard(x: sx, y: sy, phase: k * 0.7));
+        final f = 0.22 + (k / 5.0) * 0.62; // 0.22 .. 0.84 between treasure node and next node
+        final arcLift = sin(f * pi) * 18.0;
+        final tx = (node.x + dx * f + arcSide * sin(f * pi) * 10.0)
+            .clamp(wallMargin + 24.0, logicalWidth - wallMargin - 24.0);
+        final ty = node.y + dy * f + arcLift;
+        shards.add(EnergyShard(
+          x: node.x,
+          y: node.y,
+          phase: k * 0.55,
+          startX: node.x,
+          startY: node.y,
+          targetX: tx,
+          targetY: ty,
+          spawnDelay: k * 0.055,
+          spawnProgress: 0.0,
+          spawnScale: 0.0,
+        ));
       }
       floatingTexts.add(FloatingText(
         text: 'HAZİNE DÜĞÜMÜ! +$trPts',

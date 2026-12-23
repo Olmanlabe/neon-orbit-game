@@ -1087,9 +1087,10 @@ class GamePainter extends CustomPainter {
     double sy,
     double scale,
   ) {
+    if (sh.spawnScale <= 0.02) return;
     final bob = sin(engine.time * 3.8 + sh.phase) * 3.0 * scale;
     final cy = sy + bob;
-    final r = 9.0 * scale;
+    final r = 9.0 * scale * sh.spawnScale;
 
     canvas.drawOval(
       Rect.fromCenter(
