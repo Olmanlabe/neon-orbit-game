@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Orbelis — Yörüngeden yörüngeye sapanla sıçra, kombo yap ve gökyüzüne tırman.">
+  <meta name="theme-color" content="#10131A">
+
+  <!-- iPhone / iOS Safari Full-Screen PWA -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Orbelis">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+
+  <title>Orbelis</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #10131A;
+      touch-action: none;
+      overscroll-behavior: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+  <script>
+    (function () {
+      const mem = {};
+      const prefix = 'orbelis_';
+      let ctx = null;
+      let musicTimer = null;
+      let musicStep = 0;
+      let musicIntensity = 0;
+
+      function ensureAudio() {
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          ctx = new AC();
+        }
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      // Unlock iOS Safari AudioContext on first user interaction
+      ['touchstart', 'pointerdown', 'mousedown', 'keydown'].forEach(ev => {
+        window.addEventListener(ev, () => ensureAudio(), { passive: true });
+      });
+
+      function playTone(freq, dur, gainPeak, type = 'sine', delay = 0, freqEnd = null) {
+        const c = ensureAudio();
+        if (!c) return;
+        const now = c.currentTime + delay;
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (freqEnd !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + dur);
+        }
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(g);
+        g.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.03);
+      }
+
+      const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+
+      window.OrbelisWeb = {
+        getPref(key) {
+          try {
+            return window.localStorage.getItem(prefix + key);
+          } catch (_) {
+            return Object.prototype.hasOwnProperty.call(mem, key) ? mem[key] : null;
+          }
+        },
+        setPref(key, value) {
+          mem[key] = value;
+          try {
+            window.localStorage.setItem(prefix + key, value);
+          } catch (_) {}
+        },
+        playSound(type, combo) {
+          const c = Math.max(1, Math.min(12, combo || 1));
+          const note = scale[(c - 1) % scale.length];
+          switch (type) {
+            case 'aim_tick':
+              playTone(620 + c * 18, 0.055, 0.06, 'sine');
+              break;
+            case 'launch':
+              playTone(260, 0.16, 0.11, 'triangle', 0, 540);
+              break;
+            case 'capture':
+            case 'land':
+              playTone(note, 0.22, 0.14, 'sine');
+              playTone(note * 1.5, 0.26, 0.06, 'triangle', 0.02);
+              break;
+            case 'perfect':
+              playTone(note, 0.28, 0.15, 'sine', 0);
+              playTone(note * 1.25, 0.32, 0.12, 'sine', 0.05);
+              playTone(note * 1.5, 0.38, 0.10, 'triangle', 0.10);
+              break;
+            case 'shard':
+              playTone(880, 0.16, 0.11, 'sine', 0);
+              playTone(1318.5, 0.22, 0.08, 'sine', 0.045);
+              break;
+            case 'treasure':
+            case 'mission':
+            case 'unlock':
+              [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                playTone(f, 0.36, 0.12, 'sine', i * 0.065);
+              });
+              break;
+            case 'fever':
+            case 'revive':
+              [440, 554.37, 659.25, 880].forEach((f, i) => {
+                playTone(f, 0.34, 0.13, 'triangle', i * 0.055);
+              });
+              break;
+            case 'smash':
+              playTone(210, 0.22, 0.16, 'sawtooth', 0, 70);
+              playTone(740, 0.18, 0.09, 'triangle', 0.02, 320);
+              break;
+            case 'gameover':
+              playTone(392, 0.28, 0.13, 'sine', 0, 293.66);
+              playTone(293.66, 0.42, 0.12, 'sine', 0.16, 196.0);
+              break;
+            default:
+              playTone(587.33, 0.16, 0.09, 'sine');
+          }
+        },
+        startMusic() {
+          if (musicTimer) return;
+          ensureAudio();
+          const notes = [261.63, 329.63, 392.0, 493.88, 392.0, 329.63, 293.66, 392.0];
+          musicTimer = setInterval(() => {
+            if (!ctx || ctx.state !== 'running') return;
+            const f = notes[musicStep % notes.length];
+            const mult = musicIntensity >= 2 ? 1.5 : 1.0;
+            playTone(f * mult, 0.55, 0.028, 'sine');
+            if (musicStep % 2 === 0 && musicIntensity >= 1) {
+              playTone(f * 0.5, 0.70, 0.022, 'triangle');
+            }
+            musicStep++;
+          }, 420);
+        },
+        stopMusic() {
+          if (musicTimer) {
+            clearInterval(musicTimer);
+            musicTimer = null;
+          }
+        },
+        setMusicIntensity(level) {
+          musicIntensity = level || 0;
+        },
+        async shareScoreCard(uint8Array, text) {
+          try {
+            const blob = new Blob([uint8Array], { type: 'image/png' });
+            const file = new File([blob], 'orbelis_skor.png', { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: 'Orbelis', text: text });
+              return true;
+            }
+            if (navigator.share) {
+              await navigator.share({ title: 'Orbelis', text: text });
+              return true;
+            }
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'orbelis_skor.png';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            return true;
+          } catch (_) {
+            return false;
+          }
+        }
+      };
+    })();
+  </script>
+</head>
+<body>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

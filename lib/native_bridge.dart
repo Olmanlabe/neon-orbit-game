@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
+import 'native_bridge_stub.dart'
+    if (dart.library.js_interop) 'native_bridge_web.dart' as impl;
 
 class NativeBridge {
-  static const MethodChannel _channel = MethodChannel('com.neonorbit/native');
-
   static bool sfxEnabled = true;
   static bool musicEnabled = true;
   static bool hapticsEnabled = true;
@@ -31,91 +31,43 @@ class NativeBridge {
     }
   }
 
-  static Future<int> getInt(String key, {int defaultValue = 0}) async {
-    try {
-      final res = await _channel.invokeMethod<int>('getInt', {
-        'key': key,
-        'default': defaultValue,
-      });
-      return res ?? defaultValue;
-    } catch (_) {
-      return defaultValue;
-    }
-  }
+  static Future<int> getInt(String key, {int defaultValue = 0}) =>
+      impl.getInt(key, defaultValue: defaultValue);
 
-  static Future<void> setInt(String key, int value) async {
-    try {
-      await _channel.invokeMethod('setInt', {'key': key, 'value': value});
-    } catch (_) {}
-  }
+  static Future<void> setInt(String key, int value) => impl.setInt(key, value);
 
-  static Future<bool> getBool(String key, {bool defaultValue = false}) async {
-    try {
-      final res = await _channel.invokeMethod<bool>('getBool', {
-        'key': key,
-        'default': defaultValue,
-      });
-      return res ?? defaultValue;
-    } catch (_) {
-      return defaultValue;
-    }
-  }
+  static Future<bool> getBool(String key, {bool defaultValue = false}) =>
+      impl.getBool(key, defaultValue: defaultValue);
 
-  static Future<void> setBool(String key, bool value) async {
-    try {
-      await _channel.invokeMethod('setBool', {'key': key, 'value': value});
-    } catch (_) {}
-  }
+  static Future<void> setBool(String key, bool value) =>
+      impl.setBool(key, value);
 
-  static Future<String> getString(String key, {String defaultValue = ''}) async {
-    try {
-      final res = await _channel.invokeMethod<String>('getString', {
-        'key': key,
-        'default': defaultValue,
-      });
-      return res ?? defaultValue;
-    } catch (_) {
-      return defaultValue;
-    }
-  }
+  static Future<String> getString(String key, {String defaultValue = ''}) =>
+      impl.getString(key, defaultValue: defaultValue);
 
-  static Future<void> setString(String key, String value) async {
-    try {
-      await _channel.invokeMethod('setString', {'key': key, 'value': value});
-    } catch (_) {}
-  }
+  static Future<void> setString(String key, String value) =>
+      impl.setString(key, value);
 
   static void playSound(String type, {int combo = 1}) {
     if (!sfxEnabled) return;
-    _channel
-        .invokeMethod('playSound', {'type': type, 'combo': combo})
-        .catchError((_) {});
+    impl.playSound(type, combo: combo);
   }
 
   static void startMusic() {
     if (!musicEnabled) return;
-    _channel.invokeMethod('startMusic').catchError((_) {});
+    impl.startMusic();
   }
 
   static void stopMusic() {
-    _channel.invokeMethod('stopMusic').catchError((_) {});
+    impl.stopMusic();
   }
 
   static void setMusicIntensity(int level) {
-    _channel.invokeMethod('setMusicIntensity', {'level': level}).catchError((_) {});
+    impl.setMusicIntensity(level);
   }
 
-  static Future<bool> shareScoreCard(Uint8List pngBytes, String text) async {
-    try {
-      final res = await _channel.invokeMethod<bool>('shareScoreCard', {
-        'bytes': pngBytes,
-        'text': text,
-      });
-      return res ?? false;
-    } catch (_) {
-      return false;
-    }
-  }
+  static Future<bool> shareScoreCard(Uint8List pngBytes, String text) =>
+      impl.shareScoreCard(pngBytes, text);
 
   static void hapticLight() {
     if (!hapticsEnabled) return;
