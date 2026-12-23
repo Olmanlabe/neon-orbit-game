@@ -246,9 +246,22 @@ class GamePainter extends CustomPainter {
       _drawGlassWaveTide(canvas, size, scale, toScreenY(engine.tideY));
     }
 
-    // 13. Floating Feedback Texts
+    // 13. Floating Feedback Texts (crisp pop-in bounce + smooth ease-out fade)
     for (final ft in engine.floatingTexts) {
-      final alpha = (ft.life / ft.maxLife).clamp(0.0, 1.0);
+      final frac = (ft.life / ft.maxLife).clamp(0.0, 1.0);
+      final elapsed = 1.0 - frac;
+      double popScale = 1.0;
+      if (elapsed < 0.16) {
+        final t = elapsed / 0.16;
+        popScale = 0.72 + 0.38 * sin(t * pi * 0.72);
+      } else if (elapsed < 0.28) {
+        final t = (elapsed - 0.16) / 0.12;
+        popScale = 1.08 - 0.08 * t;
+      }
+      final alpha = frac > 0.38
+          ? 1.0
+          : pow(frac / 0.38, 1.35).toDouble().clamp(0.0, 1.0);
+
       final tp = TextPainter(
         text: TextSpan(
           text: ft.text,
@@ -268,10 +281,11 @@ class GamePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(
-        canvas,
-        Offset(toScreenX(ft.x) - tp.width / 2, toScreenY(ft.y) - tp.height / 2),
-      );
+      canvas.save();
+      canvas.translate(toScreenX(ft.x), toScreenY(ft.y));
+      canvas.scale(popScale, popScale);
+      tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+      canvas.restore();
     }
 
     canvas.restore();
@@ -319,13 +333,13 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 16. Rising tide proximity danger pulse along bottom edge (zero blur pass)
+    // 16. Rising tide proximity danger pulse along bottom edge (soft 3-stop falloff)
     if (engine.tideDangerIntensity > 0.04 &&
         engine.state == GameState.playing &&
         !engine.isTutorial) {
-      final pulse = 0.65 + 0.35 * sin(engine.time * 9.0);
-      final dangerA = 0.28 * engine.tideDangerIntensity * pulse;
-      final botH = size.height * 0.18;
+      final pulse = 0.68 + 0.32 * sin(engine.time * 7.5);
+      final dangerA = 0.22 * engine.tideDangerIntensity * pulse;
+      final botH = size.height * 0.20;
       final botRect = Rect.fromLTWH(0, size.height - botH, size.width, botH);
       canvas.drawRect(
         botRect,
@@ -333,7 +347,12 @@ class GamePainter extends CustomPainter {
           ..shader = LinearGradient(
             begin: Alignment.bottomCenter,
             end: Alignment.topCenter,
-            colors: [theme.danger.withValues(alpha: dangerA), Colors.transparent],
+            stops: const [0.0, 0.45, 1.0],
+            colors: [
+              theme.danger.withValues(alpha: dangerA),
+              theme.danger.withValues(alpha: dangerA * 0.35),
+              Colors.transparent,
+            ],
           ).createShader(botRect),
       );
     }
@@ -750,17 +769,18 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // Outer precision dashed capture ring
+    // Outer precision dashed capture ring (gently rotates on active node)
     _drawDashedCircle(
       canvas,
       center,
       capR,
       Paint()
         ..color = (isCurrent ? theme.primary : theme.ink)
-            .withValues(alpha: isCurrent ? 0.45 : 0.22)
+            .withValues(alpha: isCurrent ? 0.48 : 0.22)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1 * scale,
+        ..strokeWidth = (isCurrent ? 1.25 : 1.1) * scale,
       dashCount: 32,
+      phase: isCurrent ? -engine.time * 0.42 * engine.orbitDir : 0.0,
     );
 
     // 4 architectural cardinal ticks
@@ -1071,12 +1091,13 @@ class GamePainter extends CustomPainter {
     double radius,
     Paint paint, {
     int dashCount = 28,
+    double phase = 0.0,
   }) {
     final step = (2 * pi) / dashCount;
     final sweep = step * 0.52;
     final rect = Rect.fromCircle(center: center, radius: radius);
     for (int i = 0; i < dashCount; i++) {
-      canvas.drawArc(rect, i * step, sweep, false, paint);
+      canvas.drawArc(rect, phase + i * step, sweep, false, paint);
     }
   }
 
@@ -1155,6 +1176,24 @@ class GamePainter extends CustomPainter {
         col = theme.secondary;
         break;
     }
+
+    // Subtle breathing aura & pulsing outer ring so power-ups pop cleanly
+    final pulse = 0.5 + 0.5 * sin(engine.time * 4.2 + pu.phase);
+    _drawSoftGlow(
+      canvas,
+      Offset(sx, cy),
+      r * (1.75 + 0.25 * pulse),
+      col,
+      theme.isLight ? 0.16 + 0.08 * pulse : 0.22 + 0.10 * pulse,
+    );
+    canvas.drawCircle(
+      Offset(sx, cy),
+      r * (1.24 + 0.16 * pulse),
+      Paint()
+        ..color = col.withValues(alpha: (0.34 - 0.16 * pulse).clamp(0.08, 0.4))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2 * scale,
+    );
 
     // Soft shadow & ceramic token base
     _drawSoftGlow(
@@ -1344,15 +1383,30 @@ class GamePainter extends CustomPainter {
       orbScreen,
       pullEnd,
       Paint()
-        ..color = aimColor.withValues(alpha: 0.45)
-        ..strokeWidth = 3.2 * scale
+        ..color = aimColor.withValues(alpha: 0.16 + power * 0.10)
+        ..strokeWidth = 6.2 * scale
         ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      orbScreen,
+      pullEnd,
+      Paint()
+        ..color = aimColor.withValues(alpha: 0.56 + power * 0.18)
+        ..strokeWidth = 2.4 * scale
+        ..strokeCap = StrokeCap.round,
+    );
+    _drawSoftGlow(
+      canvas,
+      pullEnd,
+      (11.0 + power * 4.5) * scale,
+      aimColor,
+      0.24 + power * 0.14,
     );
     canvas.drawCircle(
       pullEnd,
       (4.5 + power * 2.5) * scale,
       Paint()
-        ..color = aimColor.withValues(alpha: 0.85)
+        ..color = aimColor.withValues(alpha: 0.88)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.8 * scale,
     );
@@ -1377,8 +1431,14 @@ class GamePainter extends CustomPainter {
       }
       final alpha = (0.92 - i * 0.065).clamp(0.14, 0.92);
       final dotR = (3.4 - i * 0.16) * scale;
+      final dotPos = Offset(toScreenX(px), toScreenY(py));
       canvas.drawCircle(
-        Offset(toScreenX(px), toScreenY(py)),
+        dotPos,
+        dotR * 2.1,
+        Paint()..color = aimColor.withValues(alpha: alpha * 0.22),
+      );
+      canvas.drawCircle(
+        dotPos,
         dotR,
         Paint()..color = aimColor.withValues(alpha: alpha),
       );
@@ -1981,14 +2041,32 @@ class GamePainter extends CustomPainter {
     double scale,
     double tideScreenY,
   ) {
-    if (tideScreenY > size.height + 50) return;
+    if (tideScreenY > size.height + 70) return;
+
+    // Soft rising atmospheric mist above the wave crest so the red edge never feels harsh
+    final mistTop = tideScreenY - 64 * scale;
+    final mistRect = Rect.fromLTWH(0, mistTop, size.width, 78 * scale);
+    canvas.drawRect(
+      mistRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.55, 1.0],
+          colors: [
+            Colors.transparent,
+            theme.danger.withValues(alpha: 0.06),
+            theme.danger.withValues(alpha: 0.18),
+          ],
+        ).createShader(mistRect),
+    );
 
     final backPath = Path()
       ..moveTo(0, size.height)
-      ..lineTo(0, tideScreenY - 4 * scale);
+      ..lineTo(0, tideScreenY - 5 * scale);
     for (double x = 0; x <= size.width; x += 14) {
-      final wave = sin(x * 0.028 - engine.time * 3.2) * 7.0 * scale;
-      backPath.lineTo(x, tideScreenY - 4 * scale + wave);
+      final wave = sin(x * 0.022 - engine.time * 2.4) * 6.5 * scale;
+      backPath.lineTo(x, tideScreenY - 5 * scale + wave);
     }
     backPath
       ..lineTo(size.width, size.height)
@@ -1996,7 +2074,15 @@ class GamePainter extends CustomPainter {
 
     canvas.drawPath(
       backPath,
-      Paint()..color = theme.danger.withValues(alpha: 0.24),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            theme.danger.withValues(alpha: 0.14),
+            theme.danger.withValues(alpha: 0.04),
+          ],
+        ).createShader(Rect.fromLTWH(0, tideScreenY - 14, size.width, 140)),
     );
 
     final frontPath = Path()
@@ -2004,7 +2090,7 @@ class GamePainter extends CustomPainter {
       ..lineTo(0, tideScreenY);
     final crestPath = Path()..moveTo(0, tideScreenY);
     for (double x = 0; x <= size.width; x += 14) {
-      final wave = sin(x * 0.036 + engine.time * 4.4) * 5.5 * scale;
+      final wave = sin(x * 0.028 + engine.time * 3.4) * 4.5 * scale;
       frontPath.lineTo(x, tideScreenY + wave);
       crestPath.lineTo(x, tideScreenY + wave);
     }
@@ -2018,19 +2104,31 @@ class GamePainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
+          stops: const [0.0, 0.38, 1.0],
           colors: [
-            theme.danger.withValues(alpha: 0.62),
-            theme.danger.withValues(alpha: 0.88),
+            theme.danger.withValues(alpha: 0.24),
+            theme.danger.withValues(alpha: 0.48),
+            theme.danger.withValues(alpha: 0.72),
           ],
-        ).createShader(Rect.fromLTWH(0, tideScreenY - 12, size.width, 180)),
+        ).createShader(Rect.fromLTWH(0, tideScreenY - 10, size.width, 200)),
     );
 
+    // Subtle feathered glow rim + delicate warm-ivory highlight along the crest
     canvas.drawPath(
       crestPath,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.78)
+        ..color = theme.danger.withValues(alpha: 0.24)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0 * scale,
+        ..strokeWidth = 4.5 * scale
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawPath(
+      crestPath,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.28)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2 * scale
+        ..strokeCap = StrokeCap.round,
     );
   }
 
