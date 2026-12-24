@@ -1,9 +1,10 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'game_engine.dart';
 import 'skins_missions.dart';
 import 'themes.dart';
 
-class StatsScreen extends StatelessWidget {
+class StatsScreen extends StatefulWidget {
   final GameEngine engine;
   final GameTheme theme;
 
@@ -12,6 +13,14 @@ class StatsScreen extends StatelessWidget {
     required this.engine,
     required this.theme,
   });
+
+  @override
+  State<StatsScreen> createState() => _StatsScreenState();
+}
+
+class _StatsScreenState extends State<StatsScreen> {
+  GameEngine get engine => widget.engine;
+  GameTheme get theme => widget.theme;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +77,26 @@ class StatsScreen extends StatelessWidget {
                         fontSize: 22,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -0.3,
+                      ),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 11, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: t.surface.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: t.gold.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Text(
+                        '${engine.totalShards} ♦',
+                        style: TextStyle(
+                          color: t.gold,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ],
@@ -425,15 +454,227 @@ class StatsScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      // Active Mission section
+                      const SizedBox(height: 22),
+                      // Cosmic Altar (♦ -> Yükseliş XP)
                       Text(
-                        'Aktif Görev',
+                        'Kozmik Sunak (Yükseliş XP)',
                         style: TextStyle(
                           color: t.ink.withValues(alpha: 0.5),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: t.surface.withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: t.ink.withValues(alpha: 0.08),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Artan ♦ birikimini kalıcı Yükseliş XP’sine dönüştür.',
+                              style: TextStyle(
+                                color: t.ink.withValues(alpha: 0.62),
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _altarButton(
+                                    t: t,
+                                    cost: kAltarSmallCost,
+                                    xpGain: kAltarSmallXp,
+                                    onTap: () async {
+                                      final ok = await engine.offerAltarXp(
+                                          kAltarSmallCost, kAltarSmallXp);
+                                      if (ok && mounted) setState(() {});
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _altarButton(
+                                    t: t,
+                                    cost: kAltarLargeCost,
+                                    xpGain: kAltarLargeXp,
+                                    highlight: true,
+                                    onTap: () async {
+                                      final ok = await engine.offerAltarXp(
+                                          kAltarLargeCost, kAltarLargeXp);
+                                      if (ok && mounted) setState(() {});
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      // Infinite Prestige Orbelis Monument
+                      Text(
+                        'Orbelis Anıtı (Sonsuz Prestij)',
+                        style: TextStyle(
+                          color: t.ink.withValues(alpha: 0.5),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Builder(builder: (_) {
+                        final lvl = p.monumentLevel;
+                        final nextCost = monumentUpgradeCost(lvl);
+                        final canUp =
+                            engine.devMode || engine.totalShards >= nextCost;
+                        return Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: t.surface.withValues(alpha: 0.88),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: t.gold.withValues(
+                                  alpha: lvl > 0 ? 0.42 : 0.16),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 64,
+                                height: 64,
+                                child: CustomPaint(
+                                  painter: _MonumentEmblemPainter(
+                                    level: lvl,
+                                    theme: t,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      lvl == 0
+                                          ? 'Anıt İnşa Edilmedi'
+                                          : '◈ Orbelis Anıtı · Sv. $lvl',
+                                      style: TextStyle(
+                                        color: t.ink,
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      'Her seviyede anıtın halkaları büyür ve Skor Kartında görünür.',
+                                      style: TextStyle(
+                                        color: t.ink.withValues(alpha: 0.54),
+                                        fontSize: 11.2,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () async {
+                                        final ok =
+                                            await engine.upgradeMonument();
+                                        if (ok && mounted) setState(() {});
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 7),
+                                        decoration: BoxDecoration(
+                                          color: canUp
+                                              ? t.gold.withValues(alpha: 0.18)
+                                              : t.ink.withValues(alpha: 0.06),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: canUp
+                                                ? t.gold.withValues(alpha: 0.65)
+                                                : t.ink.withValues(alpha: 0.14),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          lvl == 0
+                                              ? 'İnşa Et · $nextCost ♦'
+                                              : 'Sv. ${lvl + 1} Yükselt · $nextCost ♦',
+                                          style: TextStyle(
+                                            color: canUp
+                                                ? t.gold
+                                                : t.ink.withValues(alpha: 0.36),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 24),
+                      // Active Mission section with 100-shard Reroll button
+                      Row(
+                        children: [
+                          Text(
+                            'Aktif Görev',
+                            style: TextStyle(
+                              color: t.ink.withValues(alpha: 0.5),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const Spacer(),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () async {
+                              final ok = await engine.rerollActiveMission();
+                              if (ok && mounted) setState(() {});
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 3.5),
+                              decoration: BoxDecoration(
+                                color: (engine.devMode ||
+                                        engine.totalShards >=
+                                            kMissionRerollCost)
+                                    ? t.surface.withValues(alpha: 0.85)
+                                    : t.ink.withValues(alpha: 0.04),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: (engine.devMode ||
+                                          engine.totalShards >=
+                                              kMissionRerollCost)
+                                      ? t.gold.withValues(alpha: 0.45)
+                                      : t.ink.withValues(alpha: 0.10),
+                                ),
+                              ),
+                              child: Text(
+                                '↻ Yenile ($kMissionRerollCost ♦)',
+                                style: TextStyle(
+                                  color: (engine.devMode ||
+                                          engine.totalShards >=
+                                              kMissionRerollCost)
+                                      ? t.gold
+                                      : t.ink.withValues(alpha: 0.34),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Container(
@@ -782,6 +1023,56 @@ class StatsScreen extends StatelessWidget {
     );
   }
 
+  Widget _altarButton({
+    required GameTheme t,
+    required int cost,
+    required int xpGain,
+    required VoidCallback onTap,
+    bool highlight = false,
+  }) {
+    final canAfford = engine.devMode || engine.totalShards >= cost;
+    final accent = highlight ? t.gold : t.primary;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: canAfford
+              ? accent.withValues(alpha: highlight ? 0.16 : 0.12)
+              : t.ink.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: canAfford
+                ? accent.withValues(alpha: 0.55)
+                : t.ink.withValues(alpha: 0.10),
+          ),
+        ),
+        child: Column(
+          children: [
+            Text(
+              '+$xpGain XP',
+              style: TextStyle(
+                color: canAfford ? t.ink : t.ink.withValues(alpha: 0.36),
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '$cost ♦',
+              style: TextStyle(
+                color: canAfford ? accent : t.ink.withValues(alpha: 0.32),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _metricTile(GameTheme t, String value, String label) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -936,4 +1227,112 @@ class _RecentScoresSparklinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _RecentScoresSparklinePainter oldDelegate) =>
       oldDelegate.scores != scores || oldDelegate.theme != theme;
+}
+
+class _MonumentEmblemPainter extends CustomPainter {
+  final int level;
+  final GameTheme theme;
+
+  _MonumentEmblemPainter({required this.level, required this.theme});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final maxR = min(size.width, size.height) * 0.46;
+
+    // Subtle radial backdrop aura
+    canvas.drawCircle(
+      c,
+      maxR,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            theme.gold.withValues(alpha: level > 0 ? 0.24 : 0.08),
+            Colors.transparent,
+          ],
+        ).createShader(Rect.fromCircle(center: c, radius: maxR)),
+    );
+
+    // Base architectural ring
+    canvas.drawCircle(
+      c,
+      maxR * 0.88,
+      Paint()
+        ..color = (level > 0 ? theme.gold : theme.ink)
+            .withValues(alpha: level > 0 ? 0.42 : 0.16)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+
+    if (level <= 0) {
+      // Unbuilt blueprint diamond
+      final path = Path()
+        ..moveTo(c.dx, c.dy - maxR * 0.42)
+        ..lineTo(c.dx + maxR * 0.42, c.dy)
+        ..lineTo(c.dx, c.dy + maxR * 0.42)
+        ..lineTo(c.dx - maxR * 0.42, c.dy)
+        ..close();
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = theme.ink.withValues(alpha: 0.26)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+      return;
+    }
+
+    // Evolving concentric orbital rings (1 to 4 rings based on level)
+    final ringCount = min(4, 1 + (level ~/ 2));
+    for (int i = 0; i < ringCount; i++) {
+      final r = maxR * (0.34 + i * 0.16);
+      canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..color = (i.isEven ? theme.gold : theme.primary)
+              .withValues(alpha: 0.52 - i * 0.06)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.25,
+      );
+    }
+
+    // Evolving celestial star/polygon rays (4 -> 6 -> 8 -> 12 points)
+    final points = level >= 10 ? 12 : (level >= 6 ? 8 : (level >= 3 ? 6 : 4));
+    final starPath = Path();
+    for (int i = 0; i < points * 2; i++) {
+      final rad = i.isEven ? maxR * 0.72 : maxR * 0.28;
+      final a = -pi / 2 + i * (pi / points);
+      final px = c.dx + cos(a) * rad;
+      final py = c.dy + sin(a) * rad;
+      if (i == 0) {
+        starPath.moveTo(px, py);
+      } else {
+        starPath.lineTo(px, py);
+      }
+    }
+    starPath.close();
+    canvas.drawPath(
+      starPath,
+      Paint()..color = theme.gold.withValues(alpha: 0.28),
+    );
+    canvas.drawPath(
+      starPath,
+      Paint()
+        ..color = theme.gold.withValues(alpha: 0.88)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3,
+    );
+
+    // Radiant core jewel
+    canvas.drawCircle(
+      c,
+      maxR * 0.17,
+      Paint()..color = const Color(0xFFFFF3B0),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MonumentEmblemPainter oldDelegate) =>
+      oldDelegate.level != level || oldDelegate.theme != theme;
 }

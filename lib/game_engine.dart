@@ -388,7 +388,7 @@ class GameEngine {
   static const double comboMaxTime = 2.2;
   static const double minAimDrag = 14.0;
   static const double maxAimDrag = 140.0;
-  static const int reviveCost = 25;
+  static const int reviveCost = 150;
   static const double sprintDuration = 60.0;
 
   Random _rng = Random();
@@ -569,6 +569,7 @@ class GameEngine {
         totalShieldsSmashed: profile.totalShieldsSmashed,
         unlockedBadgesCount: profile.unlockedBadges.length,
         totalGames: profile.totalGames,
+        bonusMasteryXp: profile.bonusMasteryXp,
       );
 
   CosmicRank get currentCosmicRank => cosmicRankForXp(masteryXp);
@@ -576,6 +577,85 @@ class GameEngine {
   int get ascensionLevel => cosmicAscensionLevel(masteryXp);
   int get cycleMasteryXp => cosmicCycleXp(masteryXp);
   String get fullCosmicRankTitle => formatFullRankTitle(masteryXp);
+
+  // Active theme index (synced from main.dart for Star Polish visuals)
+  int activeThemeIdx = 0;
+
+  bool get isThemePolished => profile.polishedThemes.contains(activeThemeIdx);
+  bool get isSkinPolished =>
+      profile.polishedSkins.contains(profile.selectedSkinIdx);
+  bool get isTrailPolished =>
+      profile.polishedTrails.contains(profile.selectedTrailIdx);
+  bool get isNodePolished =>
+      profile.polishedNodes.contains(profile.selectedNodeIdx);
+  bool get isImpactPolished =>
+      profile.polishedImpacts.contains(profile.selectedImpactIdx);
+
+  // Pre-Run Boosters (only available in Classic & 60s Sprint for fair competition)
+  bool armedShieldBoost = false;
+  bool armedHeadStartBoost = false;
+  bool armedDoubleShardsBoost = false;
+  bool activeDoubleShardsRun = false;
+  int _doubledShardsAwarded = 0;
+
+  bool get boostersAllowed =>
+      mode == GameMode.classic || mode == GameMode.sprint;
+
+  int get armedBoostCost {
+    if (!boostersAllowed) return 0;
+    int sum = 0;
+    if (armedShieldBoost) sum += kBoostShieldCost;
+    if (armedHeadStartBoost) sum += kBoostHeadStartCost;
+    if (armedDoubleShardsBoost) sum += kBoostDoubleShardsCost;
+    return sum;
+  }
+
+  /// Spend shards at the Cosmic Altar to gain permanent Mastery / Ascension XP.
+  Future<bool> offerAltarXp(int cost, int xpGain) async {
+    if (!devMode && totalShards < cost) return false;
+    if (!devMode) {
+      totalShards -= cost;
+      await NativeBridge.setInt('total_shards', totalShards);
+      await profile.saveBonusMasteryXp(profile.bonusMasteryXp + xpGain);
+    } else {
+      profile.bonusMasteryXp += xpGain;
+    }
+    NativeBridge.playSound('unlock');
+    NativeBridge.hapticMedium();
+    return true;
+  }
+
+  /// Upgrade the infinite Orbelis Monument for permanent prestige.
+  Future<bool> upgradeMonument() async {
+    final cost = monumentUpgradeCost(profile.monumentLevel);
+    if (!devMode && totalShards < cost) return false;
+    if (!devMode) {
+      totalShards -= cost;
+      await NativeBridge.setInt('total_shards', totalShards);
+      await profile.saveMonumentLevel(profile.monumentLevel + 1);
+    } else {
+      profile.monumentLevel += 1;
+    }
+    NativeBridge.playSound('unlock');
+    NativeBridge.hapticHeavy();
+    return true;
+  }
+
+  /// Spend 100 shards to immediately reroll the active mission.
+  Future<bool> rerollActiveMission() async {
+    if (!devMode && totalShards < kMissionRerollCost) return false;
+    if (!devMode) {
+      totalShards -= kMissionRerollCost;
+      await NativeBridge.setInt('total_shards', totalShards);
+      await profile.rerollMission();
+    } else {
+      profile.missionIndex = (profile.missionIndex + 1) % missionPool.length;
+      profile.missionProgress = 0;
+    }
+    NativeBridge.playSound('shard');
+    NativeBridge.hapticLight();
+    return true;
+  }
 
   int altitudeLayerForY(double y) {
     int idx = 0;
@@ -957,6 +1037,59 @@ class GameEngine {
     challengeTargetScore = null;
     challengeBeaten = false;
     resetWorld(toMenu: false);
+    activeDoubleShardsRun = false;
+    _doubledShardsAwarded = 0;
+
+    // Apply armed Pre-Run Boosters (Classic & 60s Sprint only, auto-disarmed after launch)
+    if (boostersAllowed && armedBoostCost > 0) {
+      final cost = armedBoostCost;
+      if (devMode || totalShards >= cost) {
+        if (!devMode) {
+          totalShards -= cost;
+          NativeBridge.setInt('total_shards', totalShards);
+        }
+        if (armedShieldBoost) {
+          hasShield = true;
+        }
+        if (armedDoubleShardsBoost) {
+          activeDoubleShardsRun = true;
+        }
+        if (armedHeadStartBoost) {
+          // Spawn cleanly up to node 25 and place player safely on Node 15
+          while (nodes.length <= 25) {
+            _spawnNextNode();
+          }
+          final startNode = nodes[15];
+          startNode.shieldStarts.clear();
+          startNode.shattered = false;
+          currentNode = startNode;
+          currentOrbitRadius = startNode.orbitRadius;
+          orbitAngle = pi / 2;
+          orbX = startNode.x + cos(orbitAngle) * currentOrbitRadius;
+          orbY = startNode.y + sin(orbitAngle) * currentOrbitRadius;
+          camY = startNode.y;
+          targetCamY = startNode.y;
+          tideY = startNode.y - 340.0;
+          score = 1500;
+          combo = 3;
+          maxCombo = 3;
+          comboTimeLeft = comboMaxTime;
+          currentAltitudeLayer = altitudeLayerForY(camY);
+          floatingTexts.add(FloatingText(
+            text: 'HIZLI TIRMANIŞ! · 15. DÜĞÜM',
+            x: logicalWidth * 0.5,
+            y: startNode.y + 72,
+            color: const Color(0xFFFFD166),
+            fontSize: 15,
+            maxLife: 1.5,
+          ));
+        }
+      }
+      armedShieldBoost = false;
+      armedHeadStartBoost = false;
+      armedDoubleShardsBoost = false;
+    }
+
     if (!devMode) {
       profile.totalGames += 1;
     }
@@ -3261,11 +3394,22 @@ class GameEngine {
     NativeBridge.hapticHeavy();
   }
 
+  void _applyDoubleHarvestIfActive() {
+    if (!activeDoubleShardsRun || isTutorial || devMode) return;
+    final undoubled = runShards - _doubledShardsAwarded;
+    if (undoubled > 0) {
+      totalShards += undoubled;
+      runShards += undoubled;
+      _doubledShardsAwarded = runShards;
+    }
+  }
+
   void _finalizeGameOver(GameTheme theme, String reason) {
     if (isTutorial) {
       _respawnTutorialOrb(theme, 'Tekrar dene!');
       return;
     }
+    _applyDoubleHarvestIfActive();
     state = GameState.gameOver;
     gameOverCooldown = 0.35;
     NativeBridge.stopMusic();
@@ -3306,6 +3450,7 @@ class GameEngine {
   /// Ends an active run from the Pause popup using the same persistence & menu
   /// transition mechanics as losing and returning to the main screen.
   void abandonRunToMenu() {
+    _applyDoubleHarvestIfActive();
     NativeBridge.stopMusic();
     NativeBridge.playSound('shard');
     NativeBridge.hapticLight();

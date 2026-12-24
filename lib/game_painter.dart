@@ -40,6 +40,60 @@ class GamePainter extends CustomPainter {
     );
   }
 
+  /// Crisp 4-point diamond star flare used across Yıldız Cilası (★) effects.
+  void _drawFourPointStar(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    Color color,
+    double alpha, {
+    double angle = 0.0,
+  }) {
+    if (radius <= 0.4 || alpha <= 0.01) return;
+    final a = alpha.clamp(0.0, 1.0);
+    final inner = radius * 0.24;
+    final path = Path();
+    for (int i = 0; i < 8; i++) {
+      final rad = i.isEven ? radius : inner;
+      final theta = angle + i * (pi / 4);
+      final px = center.dx + cos(theta) * rad;
+      final py = center.dy + sin(theta) * rad;
+      if (i == 0) {
+        path.moveTo(px, py);
+      } else {
+        path.lineTo(px, py);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = color.withValues(alpha: a));
+  }
+
+  /// ★ Yıldız Cilalı Tema: gentle drifting golden-prismatic 4-point constellation glints.
+  void _drawStarPolishedSky(Canvas canvas, Size size, double scale) {
+    const goldColor = Color(0xFFFFE082);
+    const prismColor = Color(0xFFA5F3FC);
+    final parallax = engine.camY * 0.12 * scale;
+    for (int i = 0; i < 16; i++) {
+      final rx = ((i * 73 + 19) % 94 + 3) / 100.0;
+      final baseY = ((i * 137 + 41) % 100) / 100.0 * (size.height + 120);
+      final sy = ((baseY + parallax * (0.45 + (i % 3) * 0.25)) % (size.height + 120)) - 60;
+      final sx = rx * size.width;
+      final twinkle = 0.30 + 0.70 * (0.5 + 0.5 * sin(engine.time * (2.1 + (i % 4) * 0.65) + i * 1.9));
+      final starR = (3.4 + (i % 3) * 2.1) * scale * (0.75 + 0.25 * twinkle);
+      final col = i % 3 == 0 ? prismColor : goldColor;
+      final pt = Offset(sx, sy);
+      _drawSoftGlow(canvas, pt, starR * 2.2, col, (theme.isLight ? 0.16 : 0.24) * twinkle);
+      _drawFourPointStar(
+        canvas,
+        pt,
+        starR,
+        col,
+        (theme.isLight ? 0.55 : 0.78) * twinkle,
+        angle: engine.time * 0.18 * (i.isEven ? 1 : -1),
+      );
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final scale = size.width / GameEngine.logicalWidth;
@@ -156,6 +210,11 @@ class GamePainter extends CustomPainter {
 
     // 2. Theme-specific Atmosphere (evolves subtly with altitude)
     _drawStudioAtmosphere(canvas, size, scale, logicalH, altitudeFrac);
+
+    // 2a. Star-Polished Theme (★ Yıldız Cilalı Tema): twinkling golden-prismatic starfield
+    if (engine.isThemePolished) {
+      _drawStarPolishedSky(canvas, size, scale);
+    }
 
     // 2b. Purely visual Cosmic Events (Solar Eclipse / Meteor Shower / Cosmic Aurora — zero gameplay impact)
     if (engine.activeVisualEvent != VisualCosmicEvent.none &&
@@ -834,6 +893,28 @@ class GamePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeW;
 
+    if (engine.isImpactPolished) {
+      // ★ Yıldız Cilalı Efekt: radiant golden diamond ring & 8 shimmering star rays
+      canvas.drawPath(
+        _polygonPath(sx, sy, r * 1.12, 8, engine.time * 1.4),
+        Paint()
+          ..color = const Color(0xFFFFE082).withValues(alpha: alpha * 0.52)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4 * scale,
+      );
+      for (int k = 0; k < 4; k++) {
+        final a = engine.time * 1.2 + k * (pi / 2);
+        _drawFourPointStar(
+          canvas,
+          Offset(sx + cos(a) * r, sy + sin(a) * r),
+          (5.5 * alpha + 1.5) * scale,
+          const Color(0xFFFFF3B0),
+          alpha * 0.88,
+          angle: a,
+        );
+      }
+    }
+
     switch (style) {
       case ImpactStyleType.hexPulse:
         canvas.drawPath(_polygonPath(sx, sy, r, 6, engine.time * 1.1), p);
@@ -1145,6 +1226,31 @@ class GamePainter extends CustomPainter {
     final discR = capR * 0.68 * node.scaleSpring;
     final perfR = node.perfectRadius * scale * node.scaleSpring;
     final center = Offset(sx, sy);
+
+    if (engine.isNodePolished) {
+      // ★ Yıldız Cilalı Düğüm: rotating golden filigree orbit ring + 4 compass star glints
+      final filR = orbR * 1.14;
+      canvas.drawCircle(
+        center,
+        filR,
+        Paint()
+          ..color = const Color(0xFFFFD166).withValues(alpha: isCurrent ? 0.50 : 0.24)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (isCurrent ? 1.5 : 1.0) * scale,
+      );
+      final baseAng = engine.time * (isCurrent ? 0.95 : 0.45) + node.index * 0.7;
+      for (int k = 0; k < 4; k++) {
+        final a = baseAng + k * (pi / 2);
+        _drawFourPointStar(
+          canvas,
+          Offset(sx + cos(a) * filR, sy + sin(a) * filR),
+          (isCurrent ? 4.8 : 3.2) * scale,
+          const Color(0xFFFFE599),
+          isCurrent ? 0.90 : 0.50,
+          angle: a,
+        );
+      }
+    }
 
     // Architectural glide rail for horizontally drifting nodes
     if (node.moveAmp > 5.0) {
@@ -2743,6 +2849,23 @@ class GamePainter extends CustomPainter {
       final s0 = Offset(toScreenX(p0.x), toScreenY(p0.y));
       final s1 = Offset(toScreenX(p1.x), toScreenY(p1.y));
 
+      if (engine.isTrailPolished && i % 2 == 0) {
+        // ★ Yıldız Cilalı Kuyruk: crisp twinkling golden-prismatic diamond stardust
+        final jitterX = sin(i * 3.1 + engine.time * 6.0) * w * 0.72;
+        final jitterY = cos(i * 2.7 - engine.time * 5.0) * w * 0.72;
+        final starCol = i % 4 == 0
+            ? const Color(0xFFB8F2FF)
+            : const Color(0xFFFFE58F);
+        _drawFourPointStar(
+          canvas,
+          Offset(s1.dx + jitterX, s1.dy + jitterY),
+          (3.6 * t + 1.1) * scale,
+          starCol,
+          t * 0.90,
+          angle: engine.time * 2.4 + i,
+        );
+      }
+
       Color c = engine.isFever || engine.combo >= 5
           ? theme.gold
           : (engine.combo >= 3
@@ -3119,6 +3242,41 @@ class GamePainter extends CustomPainter {
       haloColor,
       (0.45 + comboLvl * 0.04).clamp(0.0, 0.78),
     );
+
+    if (engine.isSkinPolished) {
+      // ★ Yıldız Cilalı Küre: counter-rotating golden-prismatic crown ring + 3 orbiting diamond glints
+      final crownR = r * (1.68 + 0.08 * sin(engine.time * 6.0));
+      final center = Offset(sx, sy);
+      _drawSoftGlow(canvas, center, r * 2.55, const Color(0xFFFFD166), 0.34);
+      canvas.drawCircle(
+        center,
+        crownR,
+        Paint()
+          ..color = const Color(0xFFFFE599).withValues(alpha: 0.72)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.45 * scale,
+      );
+      for (int k = 0; k < 3; k++) {
+        final ang = -engine.time * 2.6 + k * (2 * pi / 3);
+        final pt = Offset(sx + cos(ang) * crownR, sy + sin(ang) * crownR);
+        _drawFourPointStar(
+          canvas,
+          pt,
+          4.4 * scale,
+          k == 0 ? const Color(0xFFB8F2FF) : const Color(0xFFFFF3B0),
+          0.95,
+          angle: engine.time * 3.0 + k,
+        );
+      }
+      _drawFourPointStar(
+        canvas,
+        Offset(sx - r * 0.35, sy - r * 0.35),
+        r * 0.62,
+        Colors.white,
+        0.72 + 0.25 * sin(engine.time * 8.0),
+        angle: engine.time * 1.1,
+      );
+    }
 
     if (engine.combo >= 3) {
       final spinR = r * (1.55 + 0.12 * sin(engine.time * 10));

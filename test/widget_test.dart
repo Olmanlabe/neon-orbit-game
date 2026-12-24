@@ -362,4 +362,69 @@ void main() {
     expect((engine.orbY - startY).abs(), lessThan(80));
     expect(engine.state, GameState.playing);
   });
+
+  test('v3.7.0 reviveCost is 150, ORBELISVIP covers base + all Star Polish', () {
+    expect(GameEngine.reviveCost, 150);
+    int totalBase = 0;
+    int totalPolish = 0;
+    for (final t in gameThemes) {
+      totalBase += t.cost;
+      totalPolish += starPolishCost(t.cost);
+    }
+    for (final s in orbSkins) {
+      totalBase += s.cost;
+      totalPolish += starPolishCost(s.cost);
+    }
+    for (final tr in trailStyles) {
+      totalBase += tr.cost;
+      totalPolish += starPolishCost(tr.cost);
+    }
+    for (final n in nodeStyles) {
+      totalBase += n.cost;
+      totalPolish += starPolishCost(n.cost);
+    }
+    for (final imp in impactStyles) {
+      totalBase += imp.cost;
+      totalPolish += starPolishCost(imp.cost);
+    }
+    expect(promoCodeRewards['ORBELISVIP']!, greaterThanOrEqualTo(totalBase + totalPolish));
+  });
+
+  test('Pre-Run Boosters (Shield, HeadStart Node 15, Double Harvest) work in Classic', () {
+    final engine = GameEngine();
+    engine.mode = GameMode.classic;
+    engine.totalShards = 1000;
+    engine.armedShieldBoost = true;
+    engine.armedHeadStartBoost = true;
+    engine.armedDoubleShardsBoost = true;
+    expect(engine.armedBoostCost, 80 + 150 + 200);
+
+    engine.startGame();
+    expect(engine.totalShards, 1000 - 430);
+    expect(engine.hasShield, isTrue);
+    expect(engine.activeDoubleShardsRun, isTrue);
+    expect(engine.currentNode.index, 15);
+    expect(engine.score, 1500);
+    expect(engine.combo, 3);
+    // Boosters auto-disarm after launch
+    expect(engine.armedBoostCost, 0);
+  });
+
+  test('Cosmic Altar XP, Infinite Monument & Mission Reroll deduct shards cleanly', () async {
+    final engine = GameEngine();
+    engine.totalShards = 5000;
+    final xpBefore = engine.masteryXp;
+    expect(await engine.offerAltarXp(kAltarSmallCost, kAltarSmallXp), isTrue);
+    expect(engine.totalShards, 4500);
+    expect(engine.masteryXp, xpBefore + kAltarSmallXp);
+
+    expect(await engine.upgradeMonument(), isTrue);
+    expect(engine.profile.monumentLevel, 1);
+    expect(engine.totalShards, 3500);
+
+    final mBefore = engine.profile.missionIndex;
+    expect(await engine.rerollActiveMission(), isTrue);
+    expect(engine.profile.missionIndex, (mBefore + 1) % missionPool.length);
+    expect(engine.totalShards, 3400);
+  });
 }

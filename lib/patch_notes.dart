@@ -10,9 +10,20 @@ class PatchNote {
   });
 }
 
-const String kOrbelisVersion = 'v3.6.5';
+const String kOrbelisVersion = 'v3.7.0';
 
 const List<PatchNote> orbelisPatchNotes = [
+  PatchNote(
+    version: 'v3.7.0',
+    title: 'Yıldız Cilası (★), Kozmik Sunak, Orbelis Anıtı & Başlangıç Hazırlığı',
+    changes: [
+      'Kozmetik Yıldız Cilası (★): Mağazada sahip olduğun tüm tema, küre, kuyruk, düğüm ve efektleri ekstra ♦ ile Yıldız Cilalı (★) seviyeye yükseltebilirsin; oyun içinde özel altın-prizma yıldız tacı, parlayan telkari halkalar ve elmas yıldız tozları eklenir.',
+      'Başlangıç Hazırlığı: Klasik ve 60sn modda tura başlamadan önce tek kullanımlık Kalkan (80 ♦), Hızlı Tırmanış — 15. Düğüm (150 ♦) veya Çift Hasat 2x ♦ (200 ♦) güçlendirmeleri seçilebilir.',
+      'Kozmik Sunak: İstatistikler ekranında artan ♦ birikimini kalıcı Yükseliş XP’sine dönüştürebilirsin.',
+      'Orbelis Anıtı: İstatistikler ekranında sonsuz seviye yükseltilebilen ve seviye arttıkça görsel olarak evrimleşen prestij anıtı eklendi; anıt seviyesi paylaşılan Skor Kartında da görünür.',
+      'Görev Yenileme (100 ♦) eklendi ve oyuna devam etme (dirilme) ücreti güncel ekonomiye göre 150 ♦ olarak dengelendi.',
+    ],
+  ),
   PatchNote(
     version: 'v3.6.5',
     title: 'Kozmik Yükseliş (Prestij), Dev Göktaşı Hedefleme & Ekonomi İnce Ayarı',

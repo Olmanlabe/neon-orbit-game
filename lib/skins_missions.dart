@@ -420,6 +420,7 @@ int computeMasteryXp({
   required int totalShieldsSmashed,
   required int unlockedBadgesCount,
   required int totalGames,
+  int bonusMasteryXp = 0,
 }) {
   return bestScore +
       (hardcoreBest * 2) +
@@ -427,7 +428,28 @@ int computeMasteryXp({
       (totalSlingshots * 80) +
       (totalShieldsSmashed * 45) +
       (unlockedBadgesCount * 400) +
-      (totalGames * 15);
+      (totalGames * 15) +
+      bonusMasteryXp;
+}
+
+/// Endgame Shard Sinks constants & pricing helpers
+const int kMissionRerollCost = 100;
+const int kBoostShieldCost = 80;
+const int kBoostHeadStartCost = 150;
+const int kBoostDoubleShardsCost = 200;
+const int kAltarSmallCost = 500;
+const int kAltarSmallXp = 1500;
+const int kAltarLargeCost = 2500;
+const int kAltarLargeXp = 8000;
+
+int starPolishCost(int baseCost) {
+  if (baseCost <= 0) return 2500;
+  final scaled = ((baseCost * 0.65).round() ~/ 100) * 100;
+  return scaled < 2500 ? 2500 : scaled;
+}
+
+int monumentUpgradeCost(int currentLevel) {
+  return 1000 * (currentLevel + 1) + (currentLevel * currentLevel * 350);
 }
 
 /// Completing Tier 8 at 150,000 XP ascends to Yükseliş I, II, III... and cycles the 8 ranks again.
@@ -487,7 +509,7 @@ String formatFullRankTitle(int totalXp) {
 }
 
 const Map<String, int> promoCodeRewards = {
-  'ORBELISVIP': 175000,
+  'ORBELISVIP': 350000,
   'ORBELIS50000': 35000,
   'ORBELIS15000': 12000,
   'ORBELIS5000': 4000,
@@ -505,6 +527,11 @@ class PersistentProfile {
   Set<int> unlockedTrails = {0};
   Set<int> unlockedNodes = {0};
   Set<int> unlockedImpacts = {0};
+  Set<int> polishedThemes = {};
+  Set<int> polishedSkins = {};
+  Set<int> polishedTrails = {};
+  Set<int> polishedNodes = {};
+  Set<int> polishedImpacts = {};
   Set<String> unlockedBadges = {};
   Set<String> redeemedPromos = {};
 
@@ -519,6 +546,8 @@ class PersistentProfile {
   int totalCloseCalls = 0;
   int totalSlingshots = 0;
   int allTimeMaxCombo = 0;
+  int bonusMasteryXp = 0;
+  int monumentLevel = 0;
   List<int> topScores = [];
   List<int> recentScores = [];
 
@@ -538,6 +567,8 @@ class PersistentProfile {
     totalCloseCalls = await NativeBridge.getInt('stat_close');
     totalSlingshots = await NativeBridge.getInt('stat_slingshots');
     allTimeMaxCombo = await NativeBridge.getInt('stat_max_combo');
+    bonusMasteryXp = await NativeBridge.getInt('bonus_mastery_xp');
+    monumentLevel = await NativeBridge.getInt('monument_level');
     missionIndex = await NativeBridge.getInt('mission_idx');
     missionProgress = await NativeBridge.getInt('mission_prog');
 
@@ -551,6 +582,17 @@ class PersistentProfile {
         await NativeBridge.getString('unlocked_nodes', defaultValue: '0'));
     unlockedImpacts = _parseSet(
         await NativeBridge.getString('unlocked_impacts', defaultValue: '0'));
+
+    polishedThemes = _parseRawSet(
+        await NativeBridge.getString('polished_themes', defaultValue: ''));
+    polishedSkins = _parseRawSet(
+        await NativeBridge.getString('polished_skins', defaultValue: ''));
+    polishedTrails = _parseRawSet(
+        await NativeBridge.getString('polished_trails', defaultValue: ''));
+    polishedNodes = _parseRawSet(
+        await NativeBridge.getString('polished_nodes', defaultValue: ''));
+    polishedImpacts = _parseRawSet(
+        await NativeBridge.getString('polished_impacts', defaultValue: ''));
 
     final badgesStr =
         await NativeBridge.getString('unlocked_badges', defaultValue: '');
@@ -597,6 +639,15 @@ class PersistentProfile {
       ..add(0);
   }
 
+  Set<int> _parseRawSet(String raw) {
+    return raw
+        .split(',')
+        .where((e) => e.isNotEmpty)
+        .map((e) => int.tryParse(e))
+        .whereType<int>()
+        .toSet();
+  }
+
   Future<void> saveUnlockTheme(int idx) async {
     unlockedThemes.add(idx);
     await NativeBridge.setString('unlocked_themes', unlockedThemes.join(','));
@@ -620,6 +671,47 @@ class PersistentProfile {
   Future<void> saveUnlockImpact(int idx) async {
     unlockedImpacts.add(idx);
     await NativeBridge.setString('unlocked_impacts', unlockedImpacts.join(','));
+  }
+
+  Future<void> savePolishTheme(int idx) async {
+    polishedThemes.add(idx);
+    await NativeBridge.setString('polished_themes', polishedThemes.join(','));
+  }
+
+  Future<void> savePolishSkin(int idx) async {
+    polishedSkins.add(idx);
+    await NativeBridge.setString('polished_skins', polishedSkins.join(','));
+  }
+
+  Future<void> savePolishTrail(int idx) async {
+    polishedTrails.add(idx);
+    await NativeBridge.setString('polished_trails', polishedTrails.join(','));
+  }
+
+  Future<void> savePolishNode(int idx) async {
+    polishedNodes.add(idx);
+    await NativeBridge.setString('polished_nodes', polishedNodes.join(','));
+  }
+
+  Future<void> savePolishImpact(int idx) async {
+    polishedImpacts.add(idx);
+    await NativeBridge.setString('polished_impacts', polishedImpacts.join(','));
+  }
+
+  Future<void> saveBonusMasteryXp(int xp) async {
+    bonusMasteryXp = xp;
+    await NativeBridge.setInt('bonus_mastery_xp', bonusMasteryXp);
+  }
+
+  Future<void> saveMonumentLevel(int lvl) async {
+    monumentLevel = lvl;
+    await NativeBridge.setInt('monument_level', monumentLevel);
+  }
+
+  Future<void> rerollMission() async {
+    missionIndex = (missionIndex + 1) % missionPool.length;
+    missionProgress = 0;
+    await saveMission();
   }
 
   Future<void> saveStats() async {

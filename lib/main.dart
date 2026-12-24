@@ -9,6 +9,7 @@ import 'native_bridge.dart';
 import 'patch_notes.dart';
 import 'score_card_share.dart';
 import 'shop_screen.dart';
+import 'skins_missions.dart';
 import 'stats_screen.dart';
 import 'themes.dart';
 
@@ -219,6 +220,7 @@ class _GameScreenState extends State<GameScreen>
           lastTitle.isNotEmpty ? lastTitle : 'Yörünge Kâşifi';
       _engine.sensitiveAim = sensitiveAim;
       _selectedThemeIdx = themeIdx.clamp(0, gameThemes.length - 1);
+      _engine.activeThemeIdx = _selectedThemeIdx;
       _isDarkMode = darkMode;
       _sensitiveAim = sensitiveAim;
       _sfxEnabled = NativeBridge.sfxEnabled;
@@ -506,6 +508,7 @@ class _GameScreenState extends State<GameScreen>
     setState(() {
       _engine.devMode = false;
       _selectedThemeIdx = _snapThemeIdx;
+      _engine.activeThemeIdx = _selectedThemeIdx;
       p.selectedSkinIdx = _snapSkinIdx;
       p.selectedTrailIdx = _snapTrailIdx;
       p.selectedNodeIdx = _snapNodeIdx;
@@ -716,11 +719,17 @@ class _GameScreenState extends State<GameScreen>
       p.unlockedTrails = {0};
       p.unlockedNodes = {0};
       p.unlockedImpacts = {0};
+      p.polishedThemes = {};
+      p.polishedSkins = {};
+      p.polishedTrails = {};
+      p.polishedNodes = {};
+      p.polishedImpacts = {};
       p.selectedSkinIdx = 0;
       p.selectedTrailIdx = 0;
       p.selectedNodeIdx = 0;
       p.selectedImpactIdx = 0;
       _selectedThemeIdx = 0;
+      _engine.activeThemeIdx = 0;
       _snapThemeIdx = 0;
       _snapSkinIdx = 0;
       _snapTrailIdx = 0;
@@ -731,6 +740,11 @@ class _GameScreenState extends State<GameScreen>
       await NativeBridge.setString('unlocked_trails', '0');
       await NativeBridge.setString('unlocked_nodes', '0');
       await NativeBridge.setString('unlocked_impacts', '0');
+      await NativeBridge.setString('polished_themes', '');
+      await NativeBridge.setString('polished_skins', '');
+      await NativeBridge.setString('polished_trails', '');
+      await NativeBridge.setString('polished_nodes', '');
+      await NativeBridge.setString('polished_impacts', '');
       await NativeBridge.setInt('theme_idx', 0);
       NativeBridge.setAudioProfile(_theme.audioProfile);
       await NativeBridge.setInt('selected_skin', 0);
@@ -1076,6 +1090,7 @@ class _GameScreenState extends State<GameScreen>
       if (!mounted) return;
       setState(() {
         _selectedThemeIdx = idx;
+        _engine.activeThemeIdx = idx;
         NativeBridge.setAudioProfile(_theme.audioProfile);
         NativeBridge.playSound('shard');
         NativeBridge.hapticLight();
@@ -1098,6 +1113,7 @@ class _GameScreenState extends State<GameScreen>
     if (!mounted) return;
     setState(() {
       _selectedThemeIdx = idx;
+      _engine.activeThemeIdx = idx;
       NativeBridge.setInt('theme_idx', idx);
       NativeBridge.setAudioProfile(_theme.audioProfile);
       NativeBridge.playSound(unlocked ? 'shard' : 'unlock');
@@ -1971,6 +1987,7 @@ class _GameScreenState extends State<GameScreen>
         isNewBest: _engine.isNewBest,
         runTitle: _engine.currentRunTitle,
         rankTitle: _engine.fullCosmicRankTitle,
+        monumentLevel: _engine.profile.monumentLevel,
       );
       if (png != null) {
         await NativeBridge.shareScoreCard(
@@ -2006,6 +2023,7 @@ class _GameScreenState extends State<GameScreen>
         isNewBest: _engine.lastRunIsNewBest,
         runTitle: _engine.lastRunTitle,
         rankTitle: _engine.fullCosmicRankTitle,
+        monumentLevel: _engine.profile.monumentLevel,
       );
       if (png != null) {
         await NativeBridge.shareScoreCard(
@@ -2407,6 +2425,9 @@ class _GameScreenState extends State<GameScreen>
 
   Widget _buildActivePowerUps() {
     final badges = <Widget>[];
+    if (_engine.activeDoubleShardsRun) {
+      badges.add(_powerBadge('2x ♦ Hasat', _theme.gold));
+    }
     if (_engine.hasShield) {
       badges.add(_powerBadge('Kalkan', _theme.primary));
     }
@@ -2706,6 +2727,62 @@ class _GameScreenState extends State<GameScreen>
   /// - Frosted live orbit behind
   /// - OYNA shifted slightly left paired with a tactile circular Mode Selector button
   /// - Clean Mağaza | İstatistik bottom dock
+  Widget _boosterPill({
+    required GameTheme t,
+    required IconData icon,
+    required String label,
+    required int cost,
+    required bool armed,
+    required VoidCallback onTap,
+  }) {
+    final canAfford = _engine.devMode ||
+        armed ||
+        _engine.totalShards >= (_engine.armedBoostCost + cost);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: armed
+              ? t.gold.withValues(alpha: 0.22)
+              : t.surface.withValues(alpha: 0.78),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: armed
+                ? t.gold.withValues(alpha: 0.85)
+                : t.ink.withValues(alpha: canAfford ? 0.14 : 0.06),
+            width: armed ? 1.35 : 1.0,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 13.5,
+              color: armed
+                  ? t.gold
+                  : t.ink.withValues(alpha: canAfford ? 0.72 : 0.30),
+            ),
+            const SizedBox(width: 4.5),
+            Text(
+              '$label · $cost♦',
+              style: TextStyle(
+                color: armed
+                    ? t.gold
+                    : t.ink.withValues(alpha: canAfford ? 0.75 : 0.30),
+                fontSize: 10.8,
+                fontWeight: armed ? FontWeight.w800 : FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildMenuOverlay() {
     final t = _theme;
     return Padding(
@@ -2740,6 +2817,84 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
               ),
+              if (_engine.boostersAllowed) ...[
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _boosterPill(
+                      t: t,
+                      icon: Icons.shield_outlined,
+                      label: 'Kalkan',
+                      cost: kBoostShieldCost,
+                      armed: _engine.armedShieldBoost,
+                      onTap: () {
+                        final nextArmed = !_engine.armedShieldBoost;
+                        final needed = _engine.armedBoostCost +
+                            (nextArmed ? kBoostShieldCost : -kBoostShieldCost);
+                        if (nextArmed &&
+                            !_engine.devMode &&
+                            _engine.totalShards < needed) {
+                          NativeBridge.hapticLight();
+                          return;
+                        }
+                        NativeBridge.playSound('shard');
+                        NativeBridge.hapticLight();
+                        setState(() => _engine.armedShieldBoost = nextArmed);
+                      },
+                    ),
+                    const SizedBox(width: 7),
+                    _boosterPill(
+                      t: t,
+                      icon: Icons.rocket_launch_outlined,
+                      label: '15. Düğüm',
+                      cost: kBoostHeadStartCost,
+                      armed: _engine.armedHeadStartBoost,
+                      onTap: () {
+                        final nextArmed = !_engine.armedHeadStartBoost;
+                        final needed = _engine.armedBoostCost +
+                            (nextArmed
+                                ? kBoostHeadStartCost
+                                : -kBoostHeadStartCost);
+                        if (nextArmed &&
+                            !_engine.devMode &&
+                            _engine.totalShards < needed) {
+                          NativeBridge.hapticLight();
+                          return;
+                        }
+                        NativeBridge.playSound('shard');
+                        NativeBridge.hapticLight();
+                        setState(() => _engine.armedHeadStartBoost = nextArmed);
+                      },
+                    ),
+                    const SizedBox(width: 7),
+                    _boosterPill(
+                      t: t,
+                      icon: Icons.diamond_outlined,
+                      label: '2x ♦',
+                      cost: kBoostDoubleShardsCost,
+                      armed: _engine.armedDoubleShardsBoost,
+                      onTap: () {
+                        final nextArmed = !_engine.armedDoubleShardsBoost;
+                        final needed = _engine.armedBoostCost +
+                            (nextArmed
+                                ? kBoostDoubleShardsCost
+                                : -kBoostDoubleShardsCost);
+                        if (nextArmed &&
+                            !_engine.devMode &&
+                            _engine.totalShards < needed) {
+                          NativeBridge.hapticLight();
+                          return;
+                        }
+                        NativeBridge.playSound('shard');
+                        NativeBridge.hapticLight();
+                        setState(
+                            () => _engine.armedDoubleShardsBoost = nextArmed);
+                      },
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               // OYNA slightly left + circular Mode selector button right beside it
               Row(

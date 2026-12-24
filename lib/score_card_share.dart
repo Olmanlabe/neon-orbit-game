@@ -15,6 +15,7 @@ Future<Uint8List?> renderOrbelisScoreCard({
   required bool isNewBest,
   String? runTitle,
   String? rankTitle,
+  int monumentLevel = 0,
 }) async {
   const double w = 1080;
   const double h = 1350;
@@ -117,17 +118,21 @@ Future<Uint8List?> renderOrbelisScoreCard({
       letterSpacing: 16,
     ),
   );
-  final headerSub = (rankTitle != null && rankTitle.isNotEmpty)
-      ? '${modeLabel.toUpperCase()}  ·  ${rankTitle.toUpperCase()}'
-      : modeLabel.toUpperCase();
+  final parts = <String>[modeLabel.toUpperCase()];
+  if (rankTitle != null && rankTitle.isNotEmpty) {
+    parts.add(rankTitle.toUpperCase());
+  }
+  if (monumentLevel > 0) {
+    parts.add('◈ ANIT LV.$monumentLevel');
+  }
   drawCenteredText(
-    headerSub,
+    parts.join('  ·  '),
     222,
     TextStyle(
       color: theme.ink.withValues(alpha: 0.52),
-      fontSize: 24,
+      fontSize: 22,
       fontWeight: FontWeight.w700,
-      letterSpacing: 5,
+      letterSpacing: 4.5,
     ),
   );
 

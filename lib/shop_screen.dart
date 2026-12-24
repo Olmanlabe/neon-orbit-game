@@ -766,6 +766,43 @@ class _ShopScreenState extends State<ShopScreen>
     );
   }
 
+  Future<void> _handlePolishTap(int category, int idx, int baseCost) async {
+    final p = widget.engine.profile;
+    final cost = starPolishCost(baseCost);
+    final alreadyPolished = (category == 0 && p.polishedThemes.contains(idx)) ||
+        (category == 1 && p.polishedSkins.contains(idx)) ||
+        (category == 2 && p.polishedTrails.contains(idx)) ||
+        (category == 3 && p.polishedNodes.contains(idx)) ||
+        (category == 4 && p.polishedImpacts.contains(idx));
+    if (alreadyPolished) return;
+
+    if (!_isDev && widget.engine.totalShards < cost) {
+      NativeBridge.hapticLight();
+      return;
+    }
+    if (!_isDev && !_confirmOrArmPurchase('polish_${category}_$idx')) return;
+
+    if (!_isDev) {
+      widget.engine.totalShards -= cost;
+      await NativeBridge.setInt('total_shards', widget.engine.totalShards);
+      if (category == 0) await p.savePolishTheme(idx);
+      if (category == 1) await p.savePolishSkin(idx);
+      if (category == 2) await p.savePolishTrail(idx);
+      if (category == 3) await p.savePolishNode(idx);
+      if (category == 4) await p.savePolishImpact(idx);
+    } else {
+      if (category == 0) p.polishedThemes.add(idx);
+      if (category == 1) p.polishedSkins.add(idx);
+      if (category == 2) p.polishedTrails.add(idx);
+      if (category == 3) p.polishedNodes.add(idx);
+      if (category == 4) p.polishedImpacts.add(idx);
+    }
+    NativeBridge.playSound('unlock');
+    NativeBridge.hapticHeavy();
+    widget.onProfileUpdated();
+    if (mounted) setState(() {});
+  }
+
   Widget _buildGrid(GameTheme t) {
     final p = widget.engine.profile;
     final int count;
@@ -806,6 +843,10 @@ class _ShopScreenState extends State<ShopScreen>
             unlocked: unlocked,
             selected: selected,
             confirming: _pendingKey == 'theme_$i',
+            polished: p.polishedThemes.contains(i),
+            polishCost: starPolishCost(pal.cost),
+            confirmingPolish: _pendingKey == 'polish_0_$i',
+            onPolishTap: () => _handlePolishTap(0, i, pal.cost),
             preview: ThemeScenePreview(
               pal: pal,
               anim: _previewCtrl,
@@ -827,6 +868,10 @@ class _ShopScreenState extends State<ShopScreen>
             unlocked: _isDev || p.unlockedSkins.contains(i),
             selected: p.selectedSkinIdx == i,
             confirming: _pendingKey == 'skin_$i',
+            polished: p.polishedSkins.contains(i),
+            polishCost: starPolishCost(s.cost),
+            confirmingPolish: _pendingKey == 'polish_1_$i',
+            onPolishTap: () => _handlePolishTap(1, i, s.cost),
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
@@ -848,6 +893,10 @@ class _ShopScreenState extends State<ShopScreen>
             unlocked: _isDev || p.unlockedTrails.contains(i),
             selected: p.selectedTrailIdx == i,
             confirming: _pendingKey == 'trail_$i',
+            polished: p.polishedTrails.contains(i),
+            polishCost: starPolishCost(tr.cost),
+            confirmingPolish: _pendingKey == 'polish_2_$i',
+            onPolishTap: () => _handlePolishTap(2, i, tr.cost),
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
@@ -869,6 +918,10 @@ class _ShopScreenState extends State<ShopScreen>
             unlocked: _isDev || p.unlockedNodes.contains(i),
             selected: p.selectedNodeIdx == i,
             confirming: _pendingKey == 'node_$i',
+            polished: p.polishedNodes.contains(i),
+            polishCost: starPolishCost(ns.cost),
+            confirmingPolish: _pendingKey == 'polish_3_$i',
+            onPolishTap: () => _handlePolishTap(3, i, ns.cost),
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
@@ -890,6 +943,10 @@ class _ShopScreenState extends State<ShopScreen>
             unlocked: _isDev || p.unlockedImpacts.contains(i),
             selected: p.selectedImpactIdx == i,
             confirming: _pendingKey == 'impact_$i',
+            polished: p.polishedImpacts.contains(i),
+            polishCost: starPolishCost(imp.cost),
+            confirmingPolish: _pendingKey == 'polish_4_$i',
+            onPolishTap: () => _handlePolishTap(4, i, imp.cost),
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
@@ -914,12 +971,18 @@ class _ShopScreenState extends State<ShopScreen>
     required bool unlocked,
     required bool selected,
     required bool confirming,
+    required bool polished,
+    required int polishCost,
+    required bool confirmingPolish,
+    required VoidCallback onPolishTap,
     required Widget preview,
     required VoidCallback onTap,
   }) {
     final isPrestige = prestigeQuest != null;
     final canAfford = !isPrestige && widget.engine.totalShards >= cost;
+    final canAffordPolish = _isDev || widget.engine.totalShards >= polishCost;
     const mythicCyan = Color(0xFF00D4FF);
+    const starGold = Color(0xFFFFD166);
     return _ShopCardTap(
       onTap: onTap,
       child: AnimatedContainer(
@@ -929,27 +992,38 @@ class _ShopScreenState extends State<ShopScreen>
           color: t.surface.withValues(alpha: selected || confirming ? 1.0 : 0.84),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: confirming
+            color: confirming || confirmingPolish
                 ? t.gold
-                : (selected
-                    ? t.ink
-                    : (isMythic
-                        ? mythicCyan.withValues(alpha: 0.78)
-                        : (isPrestige
-                            ? t.gold.withValues(alpha: 0.65)
-                            : (isLuxury
-                                ? t.gold.withValues(alpha: 0.36)
-                                : t.ink.withValues(alpha: 0.08))))),
-            width: confirming || selected || isPrestige || isMythic ? 1.7 : 1.0,
+                : (polished
+                    ? starGold.withValues(alpha: 0.92)
+                    : (selected
+                        ? t.ink
+                        : (isMythic
+                            ? mythicCyan.withValues(alpha: 0.78)
+                            : (isPrestige
+                                ? t.gold.withValues(alpha: 0.65)
+                                : (isLuxury
+                                    ? t.gold.withValues(alpha: 0.36)
+                                    : t.ink.withValues(alpha: 0.08)))))),
+            width: confirming || confirmingPolish || polished || selected || isPrestige || isMythic
+                ? 1.75
+                : 1.0,
           ),
           boxShadow: [
             BoxShadow(
-              color: (isMythic ? mythicCyan : Colors.black).withValues(
-                alpha: isMythic
-                    ? 0.16
-                    : (t.isLight ? (selected || confirming ? 0.08 : 0.04) : 0.28),
+              color: (polished
+                      ? starGold
+                      : (isMythic ? mythicCyan : Colors.black))
+                  .withValues(
+                alpha: polished
+                    ? 0.22
+                    : (isMythic
+                        ? 0.16
+                        : (t.isLight
+                            ? (selected || confirming ? 0.08 : 0.04)
+                            : 0.28)),
               ),
-              blurRadius: selected || confirming || isMythic ? 16 : 10,
+              blurRadius: selected || confirming || polished || isMythic ? 16 : 10,
               offset: const Offset(0, 4),
             ),
           ],
@@ -982,7 +1056,74 @@ class _ShopScreenState extends State<ShopScreen>
                   ),
                 ),
               ),
-            if (isLuxury)
+            if (unlocked && polished)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: starGold.withValues(alpha: 0.20),
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(
+                      color: starGold.withValues(alpha: 0.72),
+                      width: 0.9,
+                    ),
+                  ),
+                  child: const Text(
+                    '★ CİLALI',
+                    style: TextStyle(
+                      color: starGold,
+                      fontSize: 8.2,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+              )
+            else if (unlocked)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onPolishTap,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2.5),
+                    decoration: BoxDecoration(
+                      color: confirmingPolish
+                          ? starGold
+                          : (canAffordPolish
+                              ? starGold.withValues(alpha: 0.14)
+                              : t.ink.withValues(alpha: 0.06)),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: confirmingPolish
+                            ? starGold
+                            : (canAffordPolish
+                                ? starGold.withValues(alpha: 0.55)
+                                : t.ink.withValues(alpha: 0.14)),
+                        width: 0.9,
+                      ),
+                    ),
+                    child: Text(
+                      confirmingPolish ? '★ ONAYLA' : '★ $polishCost♦',
+                      style: TextStyle(
+                        color: confirmingPolish
+                            ? Colors.black
+                            : (canAffordPolish
+                                ? t.gold
+                                : t.ink.withValues(alpha: 0.36)),
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else if (isLuxury)
               Positioned(
                 top: 0,
                 right: 0,
