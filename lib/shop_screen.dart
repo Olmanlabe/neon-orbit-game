@@ -824,7 +824,7 @@ class _ShopScreenState extends State<ShopScreen>
         crossAxisCount: 2,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        childAspectRatio: 0.78,
+        childAspectRatio: 0.70,
       ),
       itemCount: count,
       itemBuilder: (_, i) {
@@ -850,7 +850,7 @@ class _ShopScreenState extends State<ShopScreen>
             preview: ThemeScenePreview(
               pal: pal,
               anim: _previewCtrl,
-              size: 86,
+              size: 74,
               tierIndex: i,
             ),
             onTap: () => _handleThemeTap(i),
@@ -875,7 +875,7 @@ class _ShopScreenState extends State<ShopScreen>
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
-              size: 86,
+              size: 74,
               orb: s.type,
             ),
             onTap: () => _handleSkinTap(i),
@@ -900,7 +900,7 @@ class _ShopScreenState extends State<ShopScreen>
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
-              size: 86,
+              size: 74,
               trail: tr.type,
             ),
             onTap: () => _handleTrailTap(i),
@@ -925,7 +925,7 @@ class _ShopScreenState extends State<ShopScreen>
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
-              size: 86,
+              size: 74,
               node: ns.type,
             ),
             onTap: () => _handleNodeTap(i),
@@ -950,7 +950,7 @@ class _ShopScreenState extends State<ShopScreen>
             preview: CosmeticPreviewBox(
               theme: t,
               anim: _previewCtrl,
-              size: 86,
+              size: 74,
               impact: imp.type,
             ),
             onTap: () => _handleImpactTap(i),
@@ -987,7 +987,7 @@ class _ShopScreenState extends State<ShopScreen>
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 11),
+        padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
         decoration: BoxDecoration(
           color: t.surface.withValues(alpha: selected || confirming ? 1.0 : 0.84),
           borderRadius: BorderRadius.circular(20),
@@ -1028,126 +1028,124 @@ class _ShopScreenState extends State<ShopScreen>
             ),
           ],
         ),
-        child: Stack(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            if (isPrestige || isMythic)
-              Positioned(
-                top: 0,
-                left: 0,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: (isMythic ? mythicCyan : t.gold)
-                        .withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: (isMythic ? mythicCyan : t.gold)
-                          .withValues(alpha: 0.55),
-                    ),
-                  ),
-                  child: Text(
-                    isMythic ? 'MİTİK' : 'PRESTİJ',
-                    style: TextStyle(
-                      color: isMythic ? mythicCyan : t.gold,
-                      fontSize: 8.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.9,
-                    ),
-                  ),
-                ),
-              ),
-            if (unlocked && polished)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: starGold.withValues(alpha: 0.20),
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(
-                      color: starGold.withValues(alpha: 0.72),
-                      width: 0.9,
-                    ),
-                  ),
-                  child: const Text(
-                    '★ CİLALI',
-                    style: TextStyle(
-                      color: starGold,
-                      fontSize: 8.2,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                ),
-              )
-            else if (unlocked)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onPolishTap,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2.5),
-                    decoration: BoxDecoration(
-                      color: confirmingPolish
-                          ? starGold
-                          : (canAffordPolish
-                              ? starGold.withValues(alpha: 0.14)
-                              : t.ink.withValues(alpha: 0.06)),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: confirmingPolish
-                            ? starGold
-                            : (canAffordPolish
-                                ? starGold.withValues(alpha: 0.55)
-                                : t.ink.withValues(alpha: 0.14)),
-                        width: 0.9,
+            // Dedicated unobstructed top row for Prestige/Mythic badge + Star Polish CTA
+            SizedBox(
+              height: 22,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (isPrestige || isMythic)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: (isMythic ? mythicCyan : t.gold)
+                            .withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: (isMythic ? mythicCyan : t.gold)
+                              .withValues(alpha: 0.55),
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      confirmingPolish ? '★ ONAYLA' : '★ $polishCost♦',
-                      style: TextStyle(
-                        color: confirmingPolish
-                            ? Colors.black
-                            : (canAffordPolish
-                                ? t.gold
-                                : t.ink.withValues(alpha: 0.36)),
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.3,
+                      child: Text(
+                        isMythic ? 'MİTİK' : 'PRESTİJ',
+                        style: TextStyle(
+                          color: isMythic ? mythicCyan : t.gold,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                        ),
                       ),
-                    ),
-                  ),
-                ),
-              )
-            else if (isLuxury)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: Icon(
-                  isMythic
-                      ? Icons.diamond_rounded
-                      : (isPrestige
-                          ? Icons.workspace_premium_rounded
-                          : Icons.auto_awesome_rounded),
-                  size: (isPrestige || isMythic) ? 15 : 13,
-                  color: (isMythic ? mythicCyan : t.gold)
-                      .withValues(alpha: (isPrestige || isMythic) ? 0.95 : 0.78),
-                ),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (unlocked && polished)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6.5, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: starGold.withValues(alpha: 0.20),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(
+                          color: starGold.withValues(alpha: 0.72),
+                          width: 0.9,
+                        ),
+                      ),
+                      child: const Text(
+                        '★ CİLALI',
+                        style: TextStyle(
+                          color: starGold,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    )
+                  else if (unlocked)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onPolishTap,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7.5, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: confirmingPolish
+                              ? starGold
+                              : (canAffordPolish
+                                  ? starGold.withValues(alpha: 0.16)
+                                  : t.ink.withValues(alpha: 0.06)),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: confirmingPolish
+                                ? starGold
+                                : (canAffordPolish
+                                    ? starGold.withValues(alpha: 0.62)
+                                    : t.ink.withValues(alpha: 0.14)),
+                            width: 0.9,
+                          ),
+                        ),
+                        child: Text(
+                          confirmingPolish ? '★ ONAYLA' : '★ $polishCost♦',
+                          style: TextStyle(
+                            color: confirmingPolish
+                                ? Colors.black
+                                : (canAffordPolish
+                                    ? t.gold
+                                    : t.ink.withValues(alpha: 0.38)),
+                            fontSize: 8.8,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (isLuxury)
+                    Icon(
+                      isMythic
+                          ? Icons.diamond_rounded
+                          : (isPrestige
+                              ? Icons.workspace_premium_rounded
+                              : Icons.auto_awesome_rounded),
+                      size: (isPrestige || isMythic) ? 15 : 13,
+                      color: (isMythic ? mythicCyan : t.gold).withValues(
+                          alpha: (isPrestige || isMythic) ? 0.95 : 0.78),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                ],
               ),
+            ),
+            preview,
             Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                preview,
-                Column(
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: t.ink,
@@ -1216,10 +1214,8 @@ class _ShopScreenState extends State<ShopScreen>
                 ),
               ],
             ),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
   }
 }
 

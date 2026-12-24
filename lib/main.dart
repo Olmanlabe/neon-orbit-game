@@ -2738,46 +2738,69 @@ class _GameScreenState extends State<GameScreen>
     final canAfford = _engine.devMode ||
         armed ||
         _engine.totalShards >= (_engine.armedBoostCost + cost);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: armed
-              ? t.gold.withValues(alpha: 0.22)
-              : t.surface.withValues(alpha: 0.78),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6.5),
+          decoration: BoxDecoration(
             color: armed
-                ? t.gold.withValues(alpha: 0.85)
-                : t.ink.withValues(alpha: canAfford ? 0.14 : 0.06),
-            width: armed ? 1.35 : 1.0,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 13.5,
+                ? t.gold.withValues(alpha: 0.22)
+                : t.surface.withValues(alpha: 0.80),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
               color: armed
-                  ? t.gold
-                  : t.ink.withValues(alpha: canAfford ? 0.72 : 0.30),
+                  ? t.gold.withValues(alpha: 0.85)
+                  : t.ink.withValues(alpha: canAfford ? 0.14 : 0.06),
+              width: armed ? 1.35 : 1.0,
             ),
-            const SizedBox(width: 4.5),
-            Text(
-              '$label · $cost♦',
-              style: TextStyle(
-                color: armed
-                    ? t.gold
-                    : t.ink.withValues(alpha: canAfford ? 0.75 : 0.30),
-                fontSize: 10.8,
-                fontWeight: armed ? FontWeight.w800 : FontWeight.w600,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 12.5,
+                    color: armed
+                        ? t.gold
+                        : t.ink.withValues(alpha: canAfford ? 0.78 : 0.30),
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: armed
+                            ? t.gold
+                            : t.ink.withValues(alpha: canAfford ? 0.84 : 0.32),
+                        fontSize: 10.5,
+                        fontWeight: armed ? FontWeight.w800 : FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 1.5),
+              Text(
+                '$cost ♦',
+                style: TextStyle(
+                  color: armed
+                      ? t.gold
+                      : t.gold.withValues(alpha: canAfford ? 0.85 : 0.30),
+                  fontSize: 9.8,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -3017,7 +3040,7 @@ class _GameScreenState extends State<GameScreen>
           if (_engine.lastRunScore > 0)
             Positioned(
               right: 0,
-              bottom: 138,
+              bottom: _engine.boostersAllowed ? 214 : 148,
               child: _buildLastRunPhotoFrame(),
             ),
         ],

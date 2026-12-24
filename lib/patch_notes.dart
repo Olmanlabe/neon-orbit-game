@@ -10,9 +10,17 @@ class PatchNote {
   });
 }
 
-const String kOrbelisVersion = 'v3.7.0';
+const String kOrbelisVersion = 'v3.7.1';
 
 const List<PatchNote> orbelisPatchNotes = [
+  PatchNote(
+    version: 'v3.7.1',
+    title: 'Arayüz Yerleşim & Tıklama Düzeltmesi',
+    changes: [
+      'Mağaza kartlarında Yıldız Cilası (★) butonu ve Prestij/Mitik rozetleri önizleme kutusunun tamamen üstüne ayrı bir satıra alındı; çakışma ve tıklanamama sorunu giderildi.',
+      'Ana Menüdeki Başlangıç Hazırlığı güçlendirmeleri ekrana tam sığacak şekilde eşit genişlikli 2 satırlı kompakt yapıya geçirildi ve "SON EL" paylaşım kartı çakışmaması için yukarı taşındı.',
+    ],
+  ),
   PatchNote(
     version: 'v3.7.0',
     title: 'Yıldız Cilası (★), Kozmik Sunak, Orbelis Anıtı & Başlangıç Hazırlığı',
