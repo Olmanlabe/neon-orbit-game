@@ -10,6 +10,7 @@ enum OrbSkinType {
   atomic,
   solarCrown,
   blackHole,
+  chronosCore,
 }
 
 enum TrailStyleType {
@@ -22,6 +23,7 @@ enum TrailStyleType {
   helix,
   prismRibbon,
   supernova,
+  quantumAurora,
 }
 
 enum NodeStyleType {
@@ -32,6 +34,7 @@ enum NodeStyleType {
   mandala,
   astrolabe,
   celestialSeal,
+  grandChronograph,
 }
 
 enum ImpactStyleType {
@@ -41,6 +44,7 @@ enum ImpactStyleType {
   doubleResonance,
   supernovaRays,
   eclipseBurst,
+  galacticNova,
 }
 
 class OrbSkin {
@@ -49,6 +53,7 @@ class OrbSkin {
   final String desc;
   final int cost;
   final String? prestigeQuest;
+  final bool isMythic;
 
   const OrbSkin({
     required this.type,
@@ -56,6 +61,7 @@ class OrbSkin {
     required this.desc,
     required this.cost,
     this.prestigeQuest,
+    this.isMythic = false,
   });
 }
 
@@ -65,6 +71,7 @@ class TrailStyle {
   final String desc;
   final int cost;
   final String? prestigeQuest;
+  final bool isMythic;
 
   const TrailStyle({
     required this.type,
@@ -72,6 +79,7 @@ class TrailStyle {
     required this.desc,
     required this.cost,
     this.prestigeQuest,
+    this.isMythic = false,
   });
 }
 
@@ -81,6 +89,7 @@ class NodeStyle {
   final String desc;
   final int cost;
   final String? prestigeQuest;
+  final bool isMythic;
 
   const NodeStyle({
     required this.type,
@@ -88,6 +97,7 @@ class NodeStyle {
     required this.desc,
     required this.cost,
     this.prestigeQuest,
+    this.isMythic = false,
   });
 }
 
@@ -97,6 +107,7 @@ class ImpactStyle {
   final String desc;
   final int cost;
   final String? prestigeQuest;
+  final bool isMythic;
 
   const ImpactStyle({
     required this.type,
@@ -104,18 +115,19 @@ class ImpactStyle {
     required this.desc,
     required this.cost,
     this.prestigeQuest,
+    this.isMythic = false,
   });
 }
 
 const List<OrbSkin> orbSkins = [
   OrbSkin(type: OrbSkinType.classic, name: 'Klasik Küre', desc: 'Parlak cam küre', cost: 0),
-  OrbSkin(type: OrbSkinType.star, name: 'Yıldız Çekirdek', desc: 'Dönen 8 köşeli yıldız', cost: 85),
-  OrbSkin(type: OrbSkinType.diamond, name: 'Kristal Prizma', desc: 'Keskin elmas form', cost: 170),
-  OrbSkin(type: OrbSkinType.nova, name: 'Süper Nova', desc: 'Obsidyen çerçeveli çekirdek', cost: 280),
-  OrbSkin(type: OrbSkinType.saturn, name: 'Halkalı Satürn', desc: 'Eğik altın yörünge halkalı', cost: 420),
-  OrbSkin(type: OrbSkinType.hexagon, name: 'Altıgen Çekirdek', desc: 'Dönen geometrik mühür', cost: 600),
-  OrbSkin(type: OrbSkinType.atomic, name: 'Atomik Çekirdek', desc: 'Çift elektron yörüngeli', cost: 850),
-  OrbSkin(type: OrbSkinType.solarCrown, name: 'Güneş Tacı', desc: '12 ışınlı kraliyet çekirdeği', cost: 1200),
+  OrbSkin(type: OrbSkinType.star, name: 'Yıldız Çekirdek', desc: 'Dönen 8 köşeli yıldız', cost: 550),
+  OrbSkin(type: OrbSkinType.diamond, name: 'Kristal Prizma', desc: 'Keskin elmas form', cost: 1100),
+  OrbSkin(type: OrbSkinType.nova, name: 'Süper Nova', desc: 'Obsidyen çerçeveli çekirdek', cost: 1800),
+  OrbSkin(type: OrbSkinType.saturn, name: 'Halkalı Satürn', desc: 'Eğik altın yörünge halkalı', cost: 2700),
+  OrbSkin(type: OrbSkinType.hexagon, name: 'Altıgen Çekirdek', desc: 'Dönen geometrik mühür', cost: 3800),
+  OrbSkin(type: OrbSkinType.atomic, name: 'Atomik Çekirdek', desc: 'Çift elektron yörüngeli', cost: 5400),
+  OrbSkin(type: OrbSkinType.solarCrown, name: 'Güneş Tacı', desc: '12 ışınlı kraliyet çekirdeği', cost: 7800),
   OrbSkin(
     type: OrbSkinType.blackHole,
     name: 'Karadelik',
@@ -123,17 +135,24 @@ const List<OrbSkin> orbSkins = [
     cost: 0,
     prestigeQuest: '15 Yerçekimi Sapanı',
   ),
+  OrbSkin(
+    type: OrbSkinType.chronosCore,
+    name: 'Zaman Çekirdeği',
+    desc: 'Çift jiroskop halka & 4 uydu',
+    cost: 30000,
+    isMythic: true,
+  ),
 ];
 
 const List<TrailStyle> trailStyles = [
   TrailStyle(type: TrailStyleType.classic, name: 'İpek Şerit', desc: 'Yumuşak mürekkep-altın iz', cost: 0),
-  TrailStyle(type: TrailStyleType.lightning, name: 'Yıldırım', desc: 'Kırıklı elektrik arkı', cost: 110),
-  TrailStyle(type: TrailStyleType.pixel, name: 'Piksel Akışı', desc: 'Retro geometrik kareler', cost: 220),
-  TrailStyle(type: TrailStyleType.rainbow, name: 'Gökkuşağı', desc: 'Akışkan spektrum şeridi', cost: 360),
-  TrailStyle(type: TrailStyleType.stardust, name: 'Yıldız Tozu', desc: 'Parıltılı ışıltı kristalleri', cost: 520),
-  TrailStyle(type: TrailStyleType.flame, name: 'Plazma Alevi', desc: 'Titreşen kor alevi izi', cost: 720),
-  TrailStyle(type: TrailStyleType.helix, name: 'Çift Sarmal', desc: 'Birbirine dolanan DNA izi', cost: 980),
-  TrailStyle(type: TrailStyleType.prismRibbon, name: 'Prizma Şeridi', desc: 'Çok katmanlı efsanevi iz', cost: 1350),
+  TrailStyle(type: TrailStyleType.lightning, name: 'Yıldırım', desc: 'Kırıklı elektrik arkı', cost: 650),
+  TrailStyle(type: TrailStyleType.pixel, name: 'Piksel Akışı', desc: 'Retro geometrik kareler', cost: 1300),
+  TrailStyle(type: TrailStyleType.rainbow, name: 'Gökkuşağı', desc: 'Akışkan spektrum şeridi', cost: 2200),
+  TrailStyle(type: TrailStyleType.stardust, name: 'Yıldız Tozu', desc: 'Parıltılı ışıltı kristalleri', cost: 3300),
+  TrailStyle(type: TrailStyleType.flame, name: 'Plazma Alevi', desc: 'Titreşen kor alevi izi', cost: 4600),
+  TrailStyle(type: TrailStyleType.helix, name: 'Çift Sarmal', desc: 'Birbirine dolanan DNA izi', cost: 6200),
+  TrailStyle(type: TrailStyleType.prismRibbon, name: 'Prizma Şeridi', desc: 'Çok katmanlı efsanevi iz', cost: 8500),
   TrailStyle(
     type: TrailStyleType.supernova,
     name: 'Süpernova',
@@ -141,15 +160,22 @@ const List<TrailStyle> trailStyles = [
     cost: 0,
     prestigeQuest: 'x18 Kombo Yap',
   ),
+  TrailStyle(
+    type: TrailStyleType.quantumAurora,
+    name: 'Kuantum Şafak',
+    desc: 'Prizmatik aurora & kristal şerit',
+    cost: 30000,
+    isMythic: true,
+  ),
 ];
 
 const List<NodeStyle> nodeStyles = [
   NodeStyle(type: NodeStyleType.watchwork, name: 'Saat Kadranı', desc: 'Klasik kronometre çizgileri', cost: 0),
-  NodeStyle(type: NodeStyleType.compass, name: 'Pusula Yıldızı', desc: '4 yönlü pirinç pusula', cost: 180),
-  NodeStyle(type: NodeStyleType.hexSeal, name: 'Altıgen Mühür', desc: 'Geometrik obsidyen disk', cost: 360),
-  NodeStyle(type: NodeStyleType.clockGear, name: 'Çark Mekanizması', desc: 'Dönen metalik dişli çark', cost: 600),
-  NodeStyle(type: NodeStyleType.mandala, name: 'Lotus Mandalası', desc: 'İnce geometrik yaprak halkası', cost: 900),
-  NodeStyle(type: NodeStyleType.astrolabe, name: 'Kozmik Usturlab', desc: 'Ters dönen çift usturlab', cost: 1300),
+  NodeStyle(type: NodeStyleType.compass, name: 'Pusula Yıldızı', desc: '4 yönlü pirinç pusula', cost: 1100),
+  NodeStyle(type: NodeStyleType.hexSeal, name: 'Altıgen Mühür', desc: 'Geometrik obsidyen disk', cost: 2200),
+  NodeStyle(type: NodeStyleType.clockGear, name: 'Çark Mekanizması', desc: 'Dönen metalik dişli çark', cost: 3800),
+  NodeStyle(type: NodeStyleType.mandala, name: 'Lotus Mandalası', desc: 'İnce geometrik yaprak halkası', cost: 5800),
+  NodeStyle(type: NodeStyleType.astrolabe, name: 'Kozmik Usturlab', desc: 'Ters dönen çift usturlab', cost: 8500),
   NodeStyle(
     type: NodeStyleType.celestialSeal,
     name: 'Göksel Mühür',
@@ -157,20 +183,34 @@ const List<NodeStyle> nodeStyles = [
     cost: 0,
     prestigeQuest: '40 Lazer Kalkanı Parçala',
   ),
+  NodeStyle(
+    type: NodeStyleType.grandChronograph,
+    name: 'Ebedi Saat Kulesi',
+    desc: 'Canlı akrep-yelkovan & gök kadranı',
+    cost: 28000,
+    isMythic: true,
+  ),
 ];
 
 const List<ImpactStyle> impactStyles = [
   ImpactStyle(type: ImpactStyleType.classicRing, name: 'Klasik Halka', desc: 'Yumuşak dairesel dalga', cost: 0),
-  ImpactStyle(type: ImpactStyleType.hexPulse, name: 'Altıgen Dalga', desc: 'Genişleyen altıgen şok', cost: 200),
-  ImpactStyle(type: ImpactStyleType.starburst, name: 'Yıldız Patlaması', desc: '8 köşeli yıldız şoku', cost: 450),
-  ImpactStyle(type: ImpactStyleType.doubleResonance, name: 'Çift Rezonans', desc: 'İç içe metalik şok halkaları', cost: 750),
-  ImpactStyle(type: ImpactStyleType.supernovaRays, name: 'Süpernova Halesi', desc: 'Işınlı üçlü kraliyet şoku', cost: 1150),
+  ImpactStyle(type: ImpactStyleType.hexPulse, name: 'Altıgen Dalga', desc: 'Genişleyen altıgen şok', cost: 1200),
+  ImpactStyle(type: ImpactStyleType.starburst, name: 'Yıldız Patlaması', desc: '8 köşeli yıldız şoku', cost: 2600),
+  ImpactStyle(type: ImpactStyleType.doubleResonance, name: 'Çift Rezonans', desc: 'İç içe metalik şok halkaları', cost: 4600),
+  ImpactStyle(type: ImpactStyleType.supernovaRays, name: 'Süpernova Halesi', desc: 'Işınlı üçlü kraliyet şoku', cost: 7200),
   ImpactStyle(
     type: ImpactStyleType.eclipseBurst,
     name: 'Kıyamet Halkası',
     desc: 'Çift tutulma halkası & 12 mızrak',
     cost: 0,
     prestigeQuest: 'Usta Modda 5.000 Puan',
+  ),
+  ImpactStyle(
+    type: ImpactStyleType.galacticNova,
+    name: 'Galaktik Patlama',
+    desc: 'Üçlü prizmatik şok & 16 yıldız mızrağı',
+    cost: 27000,
+    isMythic: true,
   ),
 ];
 
@@ -298,7 +338,11 @@ const List<MasteryBadge> masteryBadges = [
 ];
 
 const Map<String, int> promoCodeRewards = {
-  'ORBELISVIP': 25000,
+  'ORBELISVIP': 300000,
+  'ORBELIS50000': 50000,
+  'ORBELIS15000': 15000,
+  'ORBELIS5000': 5000,
+  'ORBELIS2500': 2500,
   'ORBELIS1000': 1000,
   'ORBELIS250': 250,
 };

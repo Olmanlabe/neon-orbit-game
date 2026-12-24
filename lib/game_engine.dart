@@ -3061,36 +3061,46 @@ class GameEngine {
       ));
     }
 
-    final prestigeThemeIdx = gameThemes.length - 1;
-    if (max(score, bestScore) >= 20000 &&
+    final prestigeThemeIdx =
+        gameThemes.indexWhere((e) => e.prestigeQuest != null);
+    if (prestigeThemeIdx >= 0 &&
+        max(score, bestScore) >= 20000 &&
         !profile.unlockedThemes.contains(prestigeThemeIdx)) {
       profile.saveUnlockTheme(prestigeThemeIdx);
       celebrate('Yıldız İmparatoru Teması');
     }
 
-    final prestigeSkinIdx = orbSkins.length - 1;
-    if (profile.totalSlingshots >= 15 &&
+    final prestigeSkinIdx =
+        orbSkins.indexWhere((e) => e.prestigeQuest != null);
+    if (prestigeSkinIdx >= 0 &&
+        profile.totalSlingshots >= 15 &&
         !profile.unlockedSkins.contains(prestigeSkinIdx)) {
       profile.saveUnlockSkin(prestigeSkinIdx);
       celebrate('Karadelik Küresi');
     }
 
-    final prestigeTrailIdx = trailStyles.length - 1;
-    if (max(combo, profile.allTimeMaxCombo) >= 18 &&
+    final prestigeTrailIdx =
+        trailStyles.indexWhere((e) => e.prestigeQuest != null);
+    if (prestigeTrailIdx >= 0 &&
+        max(combo, profile.allTimeMaxCombo) >= 18 &&
         !profile.unlockedTrails.contains(prestigeTrailIdx)) {
       profile.saveUnlockTrail(prestigeTrailIdx);
       celebrate('Süpernova İzi');
     }
 
-    final prestigeNodeIdx = nodeStyles.length - 1;
-    if (profile.totalShieldsSmashed >= 40 &&
+    final prestigeNodeIdx =
+        nodeStyles.indexWhere((e) => e.prestigeQuest != null);
+    if (prestigeNodeIdx >= 0 &&
+        profile.totalShieldsSmashed >= 40 &&
         !profile.unlockedNodes.contains(prestigeNodeIdx)) {
       profile.saveUnlockNode(prestigeNodeIdx);
       celebrate('Göksel Mühür Yörüngesi');
     }
 
-    final prestigeImpactIdx = impactStyles.length - 1;
-    if ((hardcoreBest >= 5000 || (mode == GameMode.hardcore && score >= 5000)) &&
+    final prestigeImpactIdx =
+        impactStyles.indexWhere((e) => e.prestigeQuest != null);
+    if (prestigeImpactIdx >= 0 &&
+        (hardcoreBest >= 5000 || (mode == GameMode.hardcore && score >= 5000)) &&
         !profile.unlockedImpacts.contains(prestigeImpactIdx)) {
       profile.saveUnlockImpact(prestigeImpactIdx);
       celebrate('Kıyamet Halkası Efekti');

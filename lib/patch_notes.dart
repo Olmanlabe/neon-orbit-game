@@ -10,9 +10,18 @@ class PatchNote {
   });
 }
 
-const String kOrbelisVersion = 'v3.4.0';
+const String kOrbelisVersion = 'v3.5.0';
 
 const List<PatchNote> orbelisPatchNotes = [
+  PatchNote(
+    version: 'v3.5.0',
+    title: 'Mitik "Kronos Senfonisi" Seti & Ekonomi Güncellemesi',
+    changes: [
+      'Yeni 5 parçalık ultra nadir MİTİK "Kronos Senfonisi" seti eklendi: Kozmik Kronos teması (dönen dev gök haritası arka planı), Zaman Çekirdeği küresi (çift 3B jiroskop halka), Kuantum Şafak izi (prizmatik aurora), Ebedi Saat Kulesi düğümü (canlı akrep-yelkovan) ve Galaktik Patlama efekti (16 yıldız mızrağı).',
+      'Mağaza ekonomisi tüm bonus ödüller korunarak yeniden dengelendi.',
+      'Yeni promosyon kodları eklendi ve ORBELISVIP ödülü Mitik set dahil tüm mağazayı kapsayacak şekilde güncellendi.',
+    ],
+  ),
   PatchNote(
     version: 'v3.4.0',
     title: 'İtici Düğüm, Pulsar, Çatlayan Düğüm, Göktaşı & İrtifa Katmanları',

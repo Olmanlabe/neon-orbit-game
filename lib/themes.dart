@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum ThemeAtmosphere { studio, petals, grid, aurora, royalGold, prism }
+enum ThemeAtmosphere { studio, petals, grid, aurora, royalGold, prism, chronos }
 
 class GameTheme {
   final String id;
@@ -20,6 +20,7 @@ class GameTheme {
   final int cost;
   final ThemeAtmosphere atmosphere;
   final String? prestigeQuest;
+  final bool isMythic;
 
   const GameTheme({
     required this.id,
@@ -39,6 +40,7 @@ class GameTheme {
     required this.cost,
     this.atmosphere = ThemeAtmosphere.studio,
     this.prestigeQuest,
+    this.isMythic = false,
   });
 
   /// Returns either the light or dark tactile edition of this palette for free.
@@ -175,6 +177,19 @@ class GameTheme {
           danger: const Color(0xFFFF3B5C),
           gold: const Color(0xFFFFDA6B),
         );
+      case 'cosmic_chronos':
+        return _dark(
+          bgTop: const Color(0xFF050712),
+          bgBottom: const Color(0xFF0E1630),
+          ink: const Color(0xFFFDFBF4),
+          surface: const Color(0xFF111936),
+          nodeBody: const Color(0xFF060916),
+          accent: const Color(0xFF38BDF8),
+          primary: const Color(0xFF00F0FF),
+          secondary: const Color(0xFFA855F7),
+          danger: const Color(0xFFFF3366),
+          gold: const Color(0xFFFFD75E),
+        );
       default: // cosmic_prism
         return _dark(
           bgTop: const Color(0xFF0D1021),
@@ -221,6 +236,7 @@ class GameTheme {
       cost: cost,
       atmosphere: atmosphere,
       prestigeQuest: prestigeQuest,
+      isMythic: isMythic,
     );
   }
 }
@@ -259,7 +275,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF2B7A78),
     danger: Color(0xFFE84855),
     gold: Color(0xFFCFA03F),
-    cost: 120,
+    cost: 750,
     atmosphere: ThemeAtmosphere.studio,
   ),
   GameTheme(
@@ -277,7 +293,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFC2593F),
     danger: Color(0xFFD92B3A),
     gold: Color(0xFFD99B26),
-    cost: 240,
+    cost: 1400,
     atmosphere: ThemeAtmosphere.studio,
   ),
   GameTheme(
@@ -295,7 +311,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF5686E8),
     danger: Color(0xFFE63946),
     gold: Color(0xFFD4A039),
-    cost: 380,
+    cost: 2200,
     atmosphere: ThemeAtmosphere.grid,
   ),
   GameTheme(
@@ -313,7 +329,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFF08CAE),
     danger: Color(0xFFD92652),
     gold: Color(0xFFD9A14A),
-    cost: 550,
+    cost: 3200,
     atmosphere: ThemeAtmosphere.petals,
   ),
   GameTheme(
@@ -331,7 +347,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFB388FF),
     danger: Color(0xFFE6376A),
     gold: Color(0xFFD6A43E),
-    cost: 780,
+    cost: 4500,
     atmosphere: ThemeAtmosphere.grid,
   ),
   GameTheme(
@@ -349,7 +365,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFE05246),
     danger: Color(0xFFD91E36),
     gold: Color(0xFFDBA43B),
-    cost: 1050,
+    cost: 6200,
     atmosphere: ThemeAtmosphere.petals,
   ),
   GameTheme(
@@ -367,7 +383,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF2E86DE),
     danger: Color(0xFFE8415E),
     gold: Color(0xFFD9A638),
-    cost: 1400,
+    cost: 8200,
     atmosphere: ThemeAtmosphere.aurora,
   ),
   GameTheme(
@@ -385,7 +401,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFE5B54F),
     danger: Color(0xFFD63232),
     gold: Color(0xFFE0A81E),
-    cost: 1900,
+    cost: 11000,
     atmosphere: ThemeAtmosphere.royalGold,
   ),
   GameTheme(
@@ -403,7 +419,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF6930C3),
     danger: Color(0xFFFF2E63),
     gold: Color(0xFFE5AE2B),
-    cost: 2500,
+    cost: 14500,
     atmosphere: ThemeAtmosphere.prism,
   ),
   GameTheme(
@@ -424,5 +440,24 @@ const List<GameTheme> gameThemes = [
     cost: 0,
     atmosphere: ThemeAtmosphere.royalGold,
     prestigeQuest: '20.000 Puan',
+  ),
+  GameTheme(
+    id: 'cosmic_chronos',
+    name: 'Kozmik Kronos',
+    subtitle: 'Mitik · Dönen gök haritası',
+    isLight: true,
+    bgTop: Color(0xFFF5F8FF),
+    bgBottom: Color(0xFFDFE8FA),
+    ink: Color(0xFF0D142B),
+    surface: Color(0xFFFBFCFF),
+    nodeBody: Color(0xFF0B1124),
+    accent: Color(0xFF0EA5E9),
+    primary: Color(0xFF0284C7),
+    secondary: Color(0xFF7C3AED),
+    danger: Color(0xFFE11D48),
+    gold: Color(0xFFD99B16),
+    cost: 35000,
+    atmosphere: ThemeAtmosphere.chronos,
+    isMythic: true,
   ),
 ];

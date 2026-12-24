@@ -110,6 +110,8 @@ class _ThemeScenePainter extends CustomPainter {
         pc = pal.primary;
       } else if (pal.atmosphere == ThemeAtmosphere.royalGold) {
         pc = pal.gold;
+      } else if (pal.atmosphere == ThemeAtmosphere.chronos) {
+        pc = i.isEven ? pal.gold : pal.primary;
       } else if (pal.atmosphere == ThemeAtmosphere.prism) {
         pc = HSVColor.fromAHSV(1, (i * 55 + t * 360) % 360, 0.78, 1.0).toColor();
       } else if (pal.atmosphere == ThemeAtmosphere.petals) {
@@ -119,6 +121,29 @@ class _ThemeScenePainter extends CustomPainter {
         Offset(px < 0 ? px + size.width : px, py < 0 ? py + size.height : py),
         (1.2 + (i % 3) * 0.55),
         Paint()..color = pc.withValues(alpha: 0.55 * shimmer),
+      );
+    }
+
+    if (pal.atmosphere == ThemeAtmosphere.chronos) {
+      final astR = size.width * 0.42;
+      canvas.drawCircle(
+        center,
+        astR,
+        Paint()
+          ..color = pal.gold.withValues(alpha: 0.35)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0,
+      );
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: astR * 0.78),
+        -t * 2 * pi,
+        pi * 1.2,
+        false,
+        Paint()
+          ..color = pal.primary.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1
+          ..strokeCap = StrokeCap.round,
       );
     }
 
@@ -730,6 +755,70 @@ class _CosmeticPreviewPainter extends CustomPainter {
           );
         }
         break;
+
+      case OrbSkinType.chronosCore:
+        canvas.drawCircle(
+          center,
+          r * 2.1,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [
+                const Color(0xFF00F0FF).withValues(alpha: 0.36),
+                Colors.transparent,
+              ],
+            ).createShader(Rect.fromCircle(center: center, radius: r * 2.1)),
+        );
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(ang * 1.4);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: r * 3.3, height: r * 1.25),
+          Paint()
+            ..color = theme.gold
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.9,
+        );
+        canvas.restore();
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(-ang * 1.1 + pi / 3);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: r * 3.1, height: r * 1.15),
+          Paint()
+            ..color = const Color(0xFF00F0FF)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
+        canvas.restore();
+        canvas.drawCircle(
+          center,
+          r * 0.94,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [
+                Colors.white,
+                const Color(0xFF00F0FF),
+                theme.gold,
+                const Color(0xFF1E1B4B),
+              ],
+            ).createShader(Rect.fromCircle(center: center, radius: r * 0.94)),
+        );
+        final fl = r * (0.72 + 0.16 * pulse);
+        final fp = Paint()
+          ..color = Colors.white
+          ..strokeWidth = 1.5
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(Offset(sx - fl, sy), Offset(sx + fl, sy), fp);
+        canvas.drawLine(Offset(sx, sy - fl), Offset(sx, sy + fl), fp);
+        for (int i = 0; i < 4; i++) {
+          final a = ang * 1.8 + i * (pi / 2);
+          canvas.drawCircle(
+            Offset(sx + cos(a) * r * 1.62, sy + sin(a) * r * 1.62),
+            i.isEven ? 2.1 : 1.5,
+            Paint()..color = i.isEven ? Colors.white : theme.gold,
+          );
+        }
+        break;
     }
   }
 
@@ -972,6 +1061,51 @@ class _CosmeticPreviewPainter extends CustomPainter {
               Offset(p1.dx, p1.dy - wv * 1.45),
               2.2,
               Paint()..color = theme.gold,
+            );
+          }
+          break;
+
+        case TrailStyleType.quantumAurora:
+          final wv1 = sin(i * 0.9 + ang * 3.8) * 5.2 * f;
+          final wv2 = cos(i * 0.9 + ang * 3.8) * 3.8 * f;
+          final hue = (185.0 + sin(i * 0.4 + ang * 2.0) * 75.0) % 360;
+          final auroraCol = HSVColor.fromAHSV(1.0, hue, 0.82, 1.0).toColor();
+          canvas.drawLine(
+            p0,
+            p1,
+            Paint()
+              ..color = auroraCol.withValues(alpha: 0.36 * f)
+              ..strokeWidth = w * 2.1
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            Offset(p0.dx, p0.dy + wv1),
+            Offset(p1.dx, p1.dy - wv1),
+            Paint()
+              ..color = theme.gold.withValues(alpha: 0.94 * f)
+              ..strokeWidth = w * 0.58
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            Offset(p0.dx, p0.dy + wv2),
+            Offset(p1.dx, p1.dy - wv2),
+            Paint()
+              ..color = const Color(0xFF00F0FF).withValues(alpha: 0.88 * f)
+              ..strokeWidth = w * 0.44
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            p0,
+            p1,
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.96 * f)
+              ..strokeWidth = w * 0.34
+              ..strokeCap = StrokeCap.round,
+          );
+          if (i % 3 == 0) {
+            canvas.drawPath(
+              _poly(p1.dx, p1.dy - wv1 * 1.35, 2.6, 4, ang),
+              Paint()..color = i.isEven ? Colors.white : theme.gold,
             );
           }
           break;
@@ -1235,6 +1369,58 @@ class _CosmeticPreviewPainter extends CustomPainter {
           }
         }
         break;
+
+      case NodeStyleType.grandChronograph:
+        for (int i = 0; i < 12; i++) {
+          final a = i * (2 * pi / 12);
+          final isQ = i % 3 == 0;
+          canvas.drawLine(
+            Offset(sx + cos(a) * r * (isQ ? 0.72 : 0.80),
+                sy + sin(a) * r * (isQ ? 0.72 : 0.80)),
+            Offset(sx + cos(a) * r * 0.93, sy + sin(a) * r * 0.93),
+            Paint()
+              ..color = isQ
+                  ? theme.gold
+                  : const Color(0xFF38BDF8).withValues(alpha: 0.7)
+              ..strokeWidth = isQ ? 1.7 : 1.0
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: r * 0.64),
+          -ang * 1.2,
+          pi * 1.35,
+          false,
+          Paint()
+            ..color = const Color(0xFF00F0FF).withValues(alpha: 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.35
+            ..strokeCap = StrokeCap.round,
+        );
+        final minA = ang * 2.0;
+        final hrA = ang * 0.5;
+        canvas.drawLine(
+          center,
+          Offset(sx + cos(hrA) * r * 0.46, sy + sin(hrA) * r * 0.46),
+          Paint()
+            ..color = theme.gold
+            ..strokeWidth = 2.1
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawLine(
+          center,
+          Offset(sx + cos(minA) * r * 0.72, sy + sin(minA) * r * 0.72),
+          Paint()
+            ..color = Colors.white
+            ..strokeWidth = 1.4
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawCircle(
+          Offset(sx + cos(minA) * r * 0.72, sy + sin(minA) * r * 0.72),
+          2.0,
+          Paint()..color = const Color(0xFF00F0FF),
+        );
+        break;
     }
     canvas.drawCircle(center, 3.6, Paint()..color = theme.gold);
     canvas.drawCircle(center, 1.6, Paint()..color = Colors.white);
@@ -1404,6 +1590,59 @@ class _CosmeticPreviewPainter extends CustomPainter {
               p1,
               2.0,
               Paint()..color = Colors.white.withValues(alpha: alpha),
+            );
+          }
+        }
+        break;
+
+      case ImpactStyleType.galacticNova:
+        canvas.drawCircle(
+          center,
+          r * 0.96,
+          Paint()
+            ..color = const Color(0xFF00F0FF).withValues(alpha: alpha * 0.42)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 5.4,
+        );
+        canvas.drawCircle(
+          center,
+          r * 0.90,
+          Paint()
+            ..color = theme.gold.withValues(alpha: alpha)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2,
+        );
+        canvas.drawCircle(
+          center,
+          r * 0.64,
+          Paint()
+            ..color = const Color(0xFFA855F7).withValues(alpha: alpha * 0.9)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
+        for (int i = 0; i < 16; i++) {
+          final a = i * (2 * pi / 16) + pLoop * 1.2;
+          final inner = i.isEven ? 0.46 : 0.66;
+          final outer = i.isEven ? 1.20 : 1.00;
+          final p1 = Offset(sx + cos(a) * r * outer, sy + sin(a) * r * outer);
+          canvas.drawLine(
+            Offset(sx + cos(a) * r * inner, sy + sin(a) * r * inner),
+            p1,
+            Paint()
+              ..color = (i % 4 == 0
+                      ? const Color(0xFF00F0FF)
+                      : (i.isEven ? theme.gold : Colors.white))
+                  .withValues(alpha: alpha)
+              ..strokeWidth = i.isEven ? 2.0 : 1.1
+              ..strokeCap = StrokeCap.round,
+          );
+          if (i.isEven) {
+            canvas.drawCircle(
+              p1,
+              2.0,
+              Paint()
+                ..color = (i % 4 == 0 ? const Color(0xFF00F0FF) : Colors.white)
+                    .withValues(alpha: alpha),
             );
           }
         }

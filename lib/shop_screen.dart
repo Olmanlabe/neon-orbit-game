@@ -290,11 +290,21 @@ class _ShopScreenState extends State<ShopScreen>
                     }
                     if (code == kPrestigePromoCode) {
                       final p = widget.engine.profile;
-                      await p.saveUnlockTheme(gameThemes.length - 1);
-                      await p.saveUnlockSkin(orbSkins.length - 1);
-                      await p.saveUnlockTrail(trailStyles.length - 1);
-                      await p.saveUnlockNode(nodeStyles.length - 1);
-                      await p.saveUnlockImpact(impactStyles.length - 1);
+                      final pt =
+                          gameThemes.indexWhere((e) => e.prestigeQuest != null);
+                      final ps =
+                          orbSkins.indexWhere((e) => e.prestigeQuest != null);
+                      final ptr =
+                          trailStyles.indexWhere((e) => e.prestigeQuest != null);
+                      final pn =
+                          nodeStyles.indexWhere((e) => e.prestigeQuest != null);
+                      final pi =
+                          impactStyles.indexWhere((e) => e.prestigeQuest != null);
+                      if (pt >= 0) await p.saveUnlockTheme(pt);
+                      if (ps >= 0) await p.saveUnlockSkin(ps);
+                      if (ptr >= 0) await p.saveUnlockTrail(ptr);
+                      if (pn >= 0) await p.saveUnlockNode(pn);
+                      if (pi >= 0) await p.saveUnlockImpact(pi);
                       await p.saveRedeemPromo(code);
                       NativeBridge.playSound('mission');
                       NativeBridge.hapticHeavy();
@@ -791,7 +801,8 @@ class _ShopScreenState extends State<ShopScreen>
             subtitle: pal.subtitle,
             cost: pal.cost,
             prestigeQuest: pal.prestigeQuest,
-            isLuxury: pal.cost >= 800 || pal.prestigeQuest != null,
+            isMythic: pal.isMythic,
+            isLuxury: pal.cost >= 6000 || pal.prestigeQuest != null || pal.isMythic,
             unlocked: unlocked,
             selected: selected,
             confirming: _pendingKey == 'theme_$i',
@@ -811,7 +822,8 @@ class _ShopScreenState extends State<ShopScreen>
             subtitle: s.desc,
             cost: s.cost,
             prestigeQuest: s.prestigeQuest,
-            isLuxury: s.cost >= 750 || s.prestigeQuest != null,
+            isMythic: s.isMythic,
+            isLuxury: s.cost >= 5000 || s.prestigeQuest != null || s.isMythic,
             unlocked: _isDev || p.unlockedSkins.contains(i),
             selected: p.selectedSkinIdx == i,
             confirming: _pendingKey == 'skin_$i',
@@ -831,7 +843,8 @@ class _ShopScreenState extends State<ShopScreen>
             subtitle: tr.desc,
             cost: tr.cost,
             prestigeQuest: tr.prestigeQuest,
-            isLuxury: tr.cost >= 720 || tr.prestigeQuest != null,
+            isMythic: tr.isMythic,
+            isLuxury: tr.cost >= 4500 || tr.prestigeQuest != null || tr.isMythic,
             unlocked: _isDev || p.unlockedTrails.contains(i),
             selected: p.selectedTrailIdx == i,
             confirming: _pendingKey == 'trail_$i',
@@ -851,7 +864,8 @@ class _ShopScreenState extends State<ShopScreen>
             subtitle: ns.desc,
             cost: ns.cost,
             prestigeQuest: ns.prestigeQuest,
-            isLuxury: ns.cost >= 800 || ns.prestigeQuest != null,
+            isMythic: ns.isMythic,
+            isLuxury: ns.cost >= 5500 || ns.prestigeQuest != null || ns.isMythic,
             unlocked: _isDev || p.unlockedNodes.contains(i),
             selected: p.selectedNodeIdx == i,
             confirming: _pendingKey == 'node_$i',
@@ -871,7 +885,8 @@ class _ShopScreenState extends State<ShopScreen>
             subtitle: imp.desc,
             cost: imp.cost,
             prestigeQuest: imp.prestigeQuest,
-            isLuxury: imp.cost >= 750 || imp.prestigeQuest != null,
+            isMythic: imp.isMythic,
+            isLuxury: imp.cost >= 4500 || imp.prestigeQuest != null || imp.isMythic,
             unlocked: _isDev || p.unlockedImpacts.contains(i),
             selected: p.selectedImpactIdx == i,
             confirming: _pendingKey == 'impact_$i',
@@ -894,6 +909,7 @@ class _ShopScreenState extends State<ShopScreen>
     required String subtitle,
     required int cost,
     String? prestigeQuest,
+    bool isMythic = false,
     required bool isLuxury,
     required bool unlocked,
     required bool selected,
@@ -903,6 +919,7 @@ class _ShopScreenState extends State<ShopScreen>
   }) {
     final isPrestige = prestigeQuest != null;
     final canAfford = !isPrestige && widget.engine.totalShards >= cost;
+    const mythicCyan = Color(0xFF00D4FF);
     return _ShopCardTap(
       onTap: onTap,
       child: AnimatedContainer(
@@ -916,43 +933,51 @@ class _ShopScreenState extends State<ShopScreen>
                 ? t.gold
                 : (selected
                     ? t.ink
-                    : (isPrestige
-                        ? t.gold.withValues(alpha: 0.65)
-                        : (isLuxury
-                            ? t.gold.withValues(alpha: 0.36)
-                            : t.ink.withValues(alpha: 0.08)))),
-            width: confirming || selected || isPrestige ? 1.6 : 1.0,
+                    : (isMythic
+                        ? mythicCyan.withValues(alpha: 0.78)
+                        : (isPrestige
+                            ? t.gold.withValues(alpha: 0.65)
+                            : (isLuxury
+                                ? t.gold.withValues(alpha: 0.36)
+                                : t.ink.withValues(alpha: 0.08))))),
+            width: confirming || selected || isPrestige || isMythic ? 1.7 : 1.0,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(
-                alpha: t.isLight ? (selected || confirming ? 0.08 : 0.04) : 0.28,
+              color: (isMythic ? mythicCyan : Colors.black).withValues(
+                alpha: isMythic
+                    ? 0.16
+                    : (t.isLight ? (selected || confirming ? 0.08 : 0.04) : 0.28),
               ),
-              blurRadius: selected || confirming ? 16 : 10,
+              blurRadius: selected || confirming || isMythic ? 16 : 10,
               offset: const Offset(0, 4),
             ),
           ],
         ),
         child: Stack(
           children: [
-            if (isPrestige)
+            if (isPrestige || isMythic)
               Positioned(
                 top: 0,
                 left: 0,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: t.gold.withValues(alpha: 0.16),
+                    color: (isMythic ? mythicCyan : t.gold)
+                        .withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: t.gold.withValues(alpha: 0.45)),
+                    border: Border.all(
+                      color: (isMythic ? mythicCyan : t.gold)
+                          .withValues(alpha: 0.55),
+                    ),
                   ),
                   child: Text(
-                    'PRESTİJ',
+                    isMythic ? 'MİTİK' : 'PRESTİJ',
                     style: TextStyle(
-                      color: t.gold,
+                      color: isMythic ? mythicCyan : t.gold,
                       fontSize: 8.5,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
+                      letterSpacing: 0.9,
                     ),
                   ),
                 ),
@@ -962,11 +987,14 @@ class _ShopScreenState extends State<ShopScreen>
                 top: 0,
                 right: 0,
                 child: Icon(
-                  isPrestige
-                      ? Icons.workspace_premium_rounded
-                      : Icons.auto_awesome_rounded,
-                  size: isPrestige ? 15 : 13,
-                  color: t.gold.withValues(alpha: isPrestige ? 0.95 : 0.78),
+                  isMythic
+                      ? Icons.diamond_rounded
+                      : (isPrestige
+                          ? Icons.workspace_premium_rounded
+                          : Icons.auto_awesome_rounded),
+                  size: (isPrestige || isMythic) ? 15 : 13,
+                  color: (isMythic ? mythicCyan : t.gold)
+                      .withValues(alpha: (isPrestige || isMythic) ? 0.95 : 0.78),
                 ),
               ),
             Column(

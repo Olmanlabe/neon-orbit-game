@@ -661,6 +661,18 @@ class GamePainter extends CustomPainter {
           star.size * 1.2 * scale,
           Paint()..color = theme.gold.withValues(alpha: star.alpha * 0.28 * shimmer),
         );
+      } else if (theme.atmosphere == ThemeAtmosphere.chronos) {
+        final col = (star.x.toInt().isEven) ? theme.gold : theme.primary;
+        canvas.drawCircle(
+          Offset(sx, sy),
+          star.size * 2.2 * scale,
+          Paint()..color = col.withValues(alpha: star.alpha * 0.14 * shimmer),
+        );
+        canvas.drawCircle(
+          Offset(sx, sy),
+          star.size * 1.15 * scale,
+          Paint()..color = Colors.white.withValues(alpha: star.alpha * 0.45 * shimmer),
+        );
       } else if (theme.atmosphere == ThemeAtmosphere.prism) {
         final col = HSVColor.fromAHSV(
           1.0,
@@ -684,6 +696,67 @@ class GamePainter extends CustomPainter {
             ),
         );
       }
+    }
+
+    // Exclusive Mythic Kozmik Kronos background: monumental rotating celestial astrolabe
+    if (theme.atmosphere == ThemeAtmosphere.chronos) {
+      final cx = size.width * 0.5;
+      final cy = size.height * 0.44;
+      final c = Offset(cx, cy);
+      final baseR = size.width * 0.44;
+      final a1 = engine.time * 0.14;
+      final a2 = -engine.time * 0.22;
+      final alphaBase = theme.isLight ? 0.15 : 0.22;
+
+      _drawSoftGlow(canvas, c, baseR * 1.25, theme.primary, alphaBase * 0.45);
+      _drawSoftGlow(canvas, c, baseR * 0.85, theme.gold, alphaBase * 0.40);
+
+      // Outer golden chronograph dial + 12 celestial hour ticks
+      canvas.drawCircle(
+        c,
+        baseR,
+        Paint()
+          ..color = theme.gold.withValues(alpha: alphaBase)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2 * scale,
+      );
+      for (int i = 0; i < 12; i++) {
+        final a = a1 + i * (2 * pi / 12);
+        final inner = i % 3 == 0 ? 0.88 : 0.94;
+        canvas.drawLine(
+          Offset(cx + cos(a) * baseR * inner, cy + sin(a) * baseR * inner),
+          Offset(cx + cos(a) * baseR * 1.03, cy + sin(a) * baseR * 1.03),
+          Paint()
+            ..color = (i % 3 == 0 ? theme.gold : theme.primary)
+                .withValues(alpha: alphaBase * (i % 3 == 0 ? 1.5 : 0.9))
+            ..strokeWidth = (i % 3 == 0 ? 1.8 : 1.0) * scale
+            ..strokeCap = StrokeCap.round,
+        );
+      }
+      // Counter-rotating cyan meridian arcs
+      final arcPaint = Paint()
+        ..color = theme.primary.withValues(alpha: alphaBase * 1.15)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3 * scale
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: baseR * 0.74),
+        a2,
+        pi * 1.15,
+        false,
+        arcPaint,
+      );
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: baseR * 0.52),
+        a1 * 1.6,
+        pi * 1.35,
+        false,
+        Paint()
+          ..color = theme.secondary.withValues(alpha: alphaBase)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1 * scale
+          ..strokeCap = StrokeCap.round,
+      );
     }
   }
 
@@ -848,6 +921,67 @@ class GamePainter extends CustomPainter {
               p1,
               2.2 * scale,
               Paint()..color = Colors.white.withValues(alpha: alpha * 0.9),
+            );
+          }
+        }
+        break;
+      case ImpactStyleType.galacticNova:
+        // Triple nested prismatic-gold shockwave + 16 starburst lances + 8 orbiting jewels
+        canvas.drawCircle(
+          center,
+          r * 1.08,
+          Paint()
+            ..color = const Color(0xFF00F0FF).withValues(alpha: alpha * 0.30)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeW * 4.0,
+        );
+        canvas.drawCircle(
+          center,
+          r,
+          Paint()
+            ..color = theme.gold.withValues(alpha: alpha * 0.96)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeW * 1.35,
+        );
+        canvas.drawCircle(
+          center,
+          r * 0.72,
+          Paint()
+            ..color = const Color(0xFFA855F7).withValues(alpha: alpha * 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeW * 1.0,
+        );
+        canvas.drawCircle(
+          center,
+          r * 0.46,
+          Paint()
+            ..color = Colors.white.withValues(alpha: alpha * 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeW * 0.8,
+        );
+        for (int i = 0; i < 16; i++) {
+          final a = i * (2 * pi / 16) + engine.time * 1.1;
+          final inner = i.isEven ? 0.46 : 0.66;
+          final outer = i.isEven ? 1.28 : 1.06;
+          final p1 = Offset(sx + cos(a) * r * outer, sy + sin(a) * r * outer);
+          canvas.drawLine(
+            Offset(sx + cos(a) * r * inner, sy + sin(a) * r * inner),
+            p1,
+            Paint()
+              ..color = (i % 4 == 0
+                      ? const Color(0xFF00F0FF)
+                      : (i.isEven ? theme.gold : Colors.white))
+                  .withValues(alpha: alpha * 0.94)
+              ..strokeWidth = (i.isEven ? 2.2 : 1.2) * scale
+              ..strokeCap = StrokeCap.round,
+          );
+          if (i.isEven) {
+            canvas.drawCircle(
+              p1,
+              2.3 * scale,
+              Paint()
+                ..color = (i % 4 == 0 ? const Color(0xFF00F0FF) : Colors.white)
+                    .withValues(alpha: alpha * 0.92),
             );
           }
         }
@@ -1453,6 +1587,58 @@ class GamePainter extends CustomPainter {
             );
           }
         }
+        break;
+      case NodeStyleType.grandChronograph:
+        // Grand Celestial Chronograph: 12 golden hour ticks, counter-rotating cyan filigree & live sweeping clock hands!
+        final minA = engine.time * 1.45;
+        final hrA = engine.time * 0.24;
+        for (int i = 0; i < 12; i++) {
+          final a = i * (2 * pi / 12);
+          final isQ = i % 3 == 0;
+          canvas.drawLine(
+            Offset(sx + cos(a) * discR * (isQ ? 0.72 : 0.80),
+                sy + sin(a) * discR * (isQ ? 0.72 : 0.80)),
+            Offset(sx + cos(a) * discR * 0.93, sy + sin(a) * discR * 0.93),
+            Paint()
+              ..color = (isQ ? theme.gold : const Color(0xFF38BDF8))
+                  .withValues(alpha: isQ ? 0.95 : 0.65)
+              ..strokeWidth = (isQ ? 1.8 : 1.0) * scale
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+        canvas.drawArc(
+          Rect.fromCircle(center: center, radius: discR * 0.64),
+          -engine.time * 1.1,
+          pi * 1.35,
+          false,
+          Paint()
+            ..color = const Color(0xFF00F0FF).withValues(alpha: 0.78)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.35 * scale
+            ..strokeCap = StrokeCap.round,
+        );
+        // Live sweeping Hour & Minute golden hands
+        canvas.drawLine(
+          center,
+          Offset(sx + cos(hrA) * discR * 0.46, sy + sin(hrA) * discR * 0.46),
+          Paint()
+            ..color = theme.gold
+            ..strokeWidth = 2.2 * scale
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawLine(
+          center,
+          Offset(sx + cos(minA) * discR * 0.72, sy + sin(minA) * discR * 0.72),
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.95)
+            ..strokeWidth = 1.5 * scale
+            ..strokeCap = StrokeCap.round,
+        );
+        canvas.drawCircle(
+          Offset(sx + cos(minA) * discR * 0.72, sy + sin(minA) * discR * 0.72),
+          2.0 * scale,
+          Paint()..color = const Color(0xFF00F0FF),
+        );
         break;
     }
 
@@ -2298,6 +2484,62 @@ class GamePainter extends CustomPainter {
             );
           }
           break;
+        case TrailStyleType.quantumAurora:
+          final dx = s1.dx - s0.dx;
+          final dy = s1.dy - s0.dy;
+          final len = sqrt(dx * dx + dy * dy);
+          final nx = len > 0.1 ? -dy / len : 0.0;
+          final ny = len > 0.1 ? dx / len : 0.0;
+          final wv1 = sin(i * 0.8 + engine.time * 15.0) * 6.4 * t * scale;
+          final wv2 = cos(i * 0.8 + engine.time * 15.0) * 4.8 * t * scale;
+          final hue = (185.0 + sin(i * 0.35 + engine.time * 4.0) * 75.0) % 360;
+          final auroraCol = HSVColor.fromAHSV(1.0, hue, 0.82, 1.0).toColor();
+          // Wide prismatic aurora veil
+          canvas.drawLine(
+            s0,
+            s1,
+            Paint()
+              ..color = auroraCol.withValues(alpha: t * 0.32)
+              ..strokeWidth = w * 2.25
+              ..strokeCap = StrokeCap.round,
+          );
+          // Dual counter-braided golden & cyan quantum strands
+          canvas.drawLine(
+            Offset(s0.dx + nx * wv1, s0.dy + ny * wv1),
+            Offset(s1.dx - nx * wv1, s1.dy - ny * wv1),
+            Paint()
+              ..color = theme.gold.withValues(alpha: t * 0.92)
+              ..strokeWidth = w * 0.58
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawLine(
+            Offset(s0.dx + nx * wv2, s0.dy + ny * wv2),
+            Offset(s1.dx - nx * wv2, s1.dy - ny * wv2),
+            Paint()
+              ..color = const Color(0xFF00F0FF).withValues(alpha: t * 0.85)
+              ..strokeWidth = w * 0.44
+              ..strokeCap = StrokeCap.round,
+          );
+          // Blazing white laser spine
+          canvas.drawLine(
+            s0,
+            s1,
+            Paint()
+              ..color = Colors.white.withValues(alpha: t * 0.96)
+              ..strokeWidth = w * 0.34
+              ..strokeCap = StrokeCap.round,
+          );
+          if (i % 3 == 0) {
+            final spX = s1.dx + nx * wv1 * 1.45;
+            final spY = s1.dy + ny * wv1 * 1.45;
+            canvas.drawPath(
+              _polygonPath(spX, spY, 3.0 * scale * t, 4, engine.time * 3.0),
+              Paint()
+                ..color = (i.isEven ? Colors.white : theme.gold)
+                    .withValues(alpha: t * 0.95),
+            );
+          }
+          break;
         case TrailStyleType.classic:
           canvas.drawLine(
             s0,
@@ -2724,6 +2966,66 @@ class GamePainter extends CustomPainter {
             Offset(sx + cos(a) * r * 1.45, sy + sin(a) * r * 1.45),
             1.7 * scale,
             Paint()..color = i == 0 ? Colors.white : theme.gold,
+          );
+        }
+        break;
+      case OrbSkinType.chronosCore:
+        final pulse = sin(engine.time * 5.2);
+        // Radiant cyan-gold prismatic aura
+        _drawSoftGlow(canvas, center, r * 2.3, const Color(0xFF00F0FF), 0.34);
+        _drawSoftGlow(canvas, center, r * 1.6, theme.gold, 0.42);
+        // Dual counter-rotating 3D gyroscope gimbal rings
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(engine.time * 1.9);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: r * 3.3, height: r * 1.25),
+          Paint()
+            ..color = theme.gold.withValues(alpha: 0.92)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.9 * scale,
+        );
+        canvas.restore();
+        canvas.save();
+        canvas.translate(sx, sy);
+        canvas.rotate(-engine.time * 1.45 + pi / 3);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: r * 3.1, height: r * 1.15),
+          Paint()
+            ..color = const Color(0xFF00F0FF).withValues(alpha: 0.88)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6 * scale,
+        );
+        canvas.restore();
+        // Prismatic diamond-white core
+        canvas.drawCircle(
+          center,
+          r * 0.94,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [
+                Colors.white,
+                const Color(0xFF00F0FF),
+                theme.gold,
+                const Color(0xFF1E1B4B),
+              ],
+            ).createShader(Rect.fromCircle(center: center, radius: r * 0.94)),
+        );
+        // 4-point breathing starlight cross-flare inside core
+        final fl = r * (0.72 + 0.16 * pulse);
+        final flarePaint = Paint()
+          ..color = Colors.white.withValues(alpha: 0.94)
+          ..strokeWidth = 1.6 * scale
+          ..strokeCap = StrokeCap.round;
+        canvas.drawLine(Offset(sx - fl, sy), Offset(sx + fl, sy), flarePaint);
+        canvas.drawLine(Offset(sx, sy - fl), Offset(sx, sy + fl), flarePaint);
+        // 4 orbiting celestial micro-moons
+        for (int i = 0; i < 4; i++) {
+          final a = engine.time * 2.8 + i * (pi / 2);
+          canvas.drawCircle(
+            Offset(sx + cos(a) * r * 1.62, sy + sin(a) * r * 1.62),
+            (i.isEven ? 2.1 : 1.5) * scale,
+            Paint()..color = i.isEven ? Colors.white : theme.gold,
           );
         }
         break;
