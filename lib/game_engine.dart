@@ -10,9 +10,45 @@ enum GameMode { classic, daily, sprint, zen, hardcore }
 
 enum DailyRule { diamondRain, fastOrbits, laserStorm, lowGravity }
 
-enum NodeType { normal, timed, reverse, gravity, boss, treasure, boost }
+enum NodeType {
+  normal,
+  timed,
+  reverse,
+  gravity,
+  boss,
+  treasure,
+  boost,
+  repulsor,
+  pulsar,
+  fragile,
+}
 
 enum PowerUpType { magnet, shield, slowMo }
+
+class SpaceMeteor {
+  double x;
+  double y;
+  double startX;
+  double startY;
+  double vx;
+  double vy;
+  double radius;
+  double telegraphLeft;
+  bool destroyed;
+
+  SpaceMeteor({
+    required this.x,
+    required this.y,
+    required this.vx,
+    required this.vy,
+    this.radius = 12.5,
+    this.telegraphLeft = 0.85,
+    this.destroyed = false,
+  })  : startX = x,
+        startY = y;
+
+  bool get isActive => telegraphLeft <= 0.0 && !destroyed;
+}
 
 class OrbitNode {
   final int index;
@@ -49,6 +85,10 @@ class OrbitNode {
   double binaryOrbitR;
   double binaryAngle;
   double binarySpeed;
+  double pulsarPhase;
+  double fragileCrack = 0.0;
+  double fragileDecayLeft = -1.0;
+  bool shattered = false;
 
   OrbitNode({
     required this.index,
@@ -78,9 +118,12 @@ class OrbitNode {
     this.binaryOrbitR = 0.0,
     this.binaryAngle = 0.0,
     this.binarySpeed = 0.0,
+    this.pulsarPhase = 0.0,
   }) : shieldStarts = shieldStarts ?? [];
 
   bool get isBinary => binaryOrbitR > 0.0;
+  bool get isPulsarPeak =>
+      type == NodeType.pulsar && (pulsarPhase >= 0.78 || pulsarPhase <= 0.14);
 
   void applyImpulse(double ix, double iy, double scaleImpulse) {
     recoilVx += ix;
@@ -89,6 +132,7 @@ class OrbitNode {
   }
 
   void update(double dt, double time, double slowFactor) {
+    if (shattered) return;
     if (binaryOrbitR > 0) {
       if (moveAmp > 0) {
         binaryCenterX = baseX + sin(time * moveSpeed + movePhase) * moveAmp;
@@ -98,6 +142,9 @@ class OrbitNode {
       y = binaryCenterY + sin(binaryAngle) * binaryOrbitR;
     } else if (moveAmp > 0) {
       x = baseX + sin(time * moveSpeed + movePhase) * moveAmp;
+    }
+    if (type == NodeType.pulsar) {
+      pulsarPhase = (pulsarPhase + 0.58 * slowFactor * dt) % 1.0;
     }
     if (shieldStarts.isNotEmpty && !smashed) {
       for (int i = 0; i < shieldStarts.length; i++) {
@@ -467,21 +514,46 @@ class GameEngine {
     return count.clamp(1, 99);
   }
 
+  static const List<(double minY, String name, String sub)> altitudeLayers = [
+    (0.0, 'ATMOSFER', '0m'),
+    (1400.0, 'YÖRÜNGE', '1.400m'),
+    (3200.0, 'NEBULA', '3.200m'),
+    (5400.0, 'DERİN UZAY', '5.400m'),
+    (8200.0, 'TEKİLLİK', '8.200m'),
+  ];
+
+  int currentAltitudeLayer = 0;
+  double altitudeBannerTimer = 0.0;
+  String altitudeBannerTitle = '';
+  String altitudeBannerSub = '';
+
+  int altitudeLayerForY(double y) {
+    int idx = 0;
+    for (int i = altitudeLayers.length - 1; i >= 0; i--) {
+      if (y >= altitudeLayers[i].$1) {
+        idx = i;
+        break;
+      }
+    }
+    return idx;
+  }
+
   OrbitNode? activeGravityNode;
   double activeGravityStrength = 0.0;
 
   double gravityFieldRadiusFor(OrbitNode node) {
     if (node.type == NodeType.gravity) return node.captureRadius * 2.85;
+    if (node.type == NodeType.repulsor) return node.captureRadius * 2.25;
     if (node.type == NodeType.treasure || node.type == NodeType.boss) {
       return node.captureRadius * 1.36;
     }
     return node.captureRadius * 1.62;
   }
 
-  /// Inverse-square gravitational field around every node (F ∝ GM / (d² + ε²)):
-  /// - Purple (gravity) nodes: wide field, strong inverse-square slingshot deflection & speed/proximity capture
-  /// - Yellow (treasure/boss) nodes: narrower field, stronger gravitational mass pull
-  /// - Fast orb (>460): slingshot curve; slow/moderate orb (<=460): pulls cleanly into orbit
+  /// Inverse-square gravitational & anti-gravity field around every node:
+  /// - Purple (gravity): wide attractive field (inverse-square slingshot & capture)
+  /// - Ice-white (repulsor): inverse-square outward push (anti-gravity deflection!)
+  /// - Yellow (treasure/boss): narrower field, stronger gravitational pull
   ({double vx, double vy, OrbitNode? pulledBy, double pullStrength})
       applyNodeGravity(
     double px,
@@ -496,7 +568,7 @@ class GameEngine {
     double bestStrength = 0.0;
 
     for (final node in nodes) {
-      if (node == ignoreNode) continue;
+      if (node == ignoreNode || node.shattered) continue;
       final dx = node.x - px;
       final dy = node.y - py;
       final fieldR = gravityFieldRadiusFor(node);
@@ -508,6 +580,7 @@ class GameEngine {
       final ny = dy / d;
       final spd = sqrt(vx * vx + vy * vy);
       final isPurple = node.type == NodeType.gravity;
+      final isRepulsor = node.type == NodeType.repulsor;
       final isYellow =
           node.type == NodeType.treasure || node.type == NodeType.boss;
 
@@ -517,26 +590,33 @@ class GameEngine {
       final boundaryFade = (1.0 - d2 / (fieldR * fieldR)).clamp(0.0, 1.0);
       final strength = (invSq * boundaryFade * 2.2).clamp(0.0, 1.0);
 
-      final double massMult = isYellow ? 1.75 : (isPurple ? 1.48 : 1.0);
-      final double baseG = isPurple ? 2650.0 : (isYellow ? 2450.0 : 1750.0);
-
-      if (spd > slowThreshold) {
-        // High-speed inverse-square slingshot deflection
-        final pull = baseG * massMult * invSq * boundaryFade;
-        vx += nx * pull * dt;
-        vy += ny * pull * dt;
+      if (isRepulsor) {
+        // Outward anti-gravity inverse-square push!
+        final push = 2550.0 * invSq * boundaryFade;
+        vx -= nx * push * dt;
+        vy -= ny * push * dt;
       } else {
-        // Speed & proximity dependent orbital capture pull
-        final slowRatio =
-            ((slowThreshold - spd) / slowThreshold).clamp(0.0, 1.0);
-        final pull = baseG *
-            massMult *
-            invSq *
-            boundaryFade *
-            (1.05 + slowRatio * 1.25);
-        final damp = exp(-(1.2 + 2.4 * slowRatio * strength) * dt);
-        vx = vx * damp + nx * pull * dt;
-        vy = vy * damp + ny * pull * dt;
+        final double massMult = isYellow ? 1.75 : (isPurple ? 1.48 : 1.0);
+        final double baseG = isPurple ? 2650.0 : (isYellow ? 2450.0 : 1750.0);
+
+        if (spd > slowThreshold) {
+          // High-speed inverse-square slingshot deflection
+          final pull = baseG * massMult * invSq * boundaryFade;
+          vx += nx * pull * dt;
+          vy += ny * pull * dt;
+        } else {
+          // Speed & proximity dependent orbital capture pull
+          final slowRatio =
+              ((slowThreshold - spd) / slowThreshold).clamp(0.0, 1.0);
+          final pull = baseG *
+              massMult *
+              invSq *
+              boundaryFade *
+              (1.05 + slowRatio * 1.25);
+          final damp = exp(-(1.2 + 2.4 * slowRatio * strength) * dt);
+          vx = vx * damp + nx * pull * dt;
+          vy = vy * damp + ny * pull * dt;
+        }
       }
 
       if (strength > bestStrength) {
@@ -660,6 +740,7 @@ class GameEngine {
   final List<Bumper> bumpers = [];
   final List<PortalPair> portals = [];
   final List<GlassBarrier> barriers = [];
+  final List<SpaceMeteor> meteors = [];
   final List<Particle> particles = [];
   final List<Shockwave> shockwaves = [];
   final List<FloatingText> floatingTexts = [];
@@ -691,7 +772,11 @@ class GameEngine {
   int? challengeSeed;
   int? challengeTargetScore;
   bool challengeBeaten = false;
+  bool usedPortalThisFlight = false;
+  bool nearMissThisFlight = false;
+  double meteorSpawnCooldown = 6.0;
   final Set<int> _slingshotDeflectedNodes = {};
+  final Set<int> _repulsorDeflectedNodes = {};
 
   bool get isChallenge => challengeSeed != null && challengeTargetScore != null;
 
@@ -731,17 +816,25 @@ class GameEngine {
     _lastSprintTickSec = 11;
     passedRecordLine = mode != GameMode.classic || bestHeight <= 50;
     recordBannerTimer = 0.0;
+    currentAltitudeLayer = 0;
+    altitudeBannerTimer = 0.0;
+    altitudeBannerTitle = '';
+    altitudeBannerSub = '';
     camZoom = 1.0;
     flowIntensity = 0.0;
     tideDangerIntensity = 0.0;
     activeGravityNode = null;
     activeGravityStrength = 0.0;
     _slingshotDeflectedNodes.clear();
+    _repulsorDeflectedNodes.clear();
     isTutorial = false;
     tutorialStep = 0;
     tutorialCompleted = false;
     usedRevive = false;
     bouncedThisFlight = false;
+    usedPortalThisFlight = false;
+    nearMissThisFlight = false;
+    meteorSpawnCooldown = 6.0;
     feverMeter = 0.0;
     feverTimeLeft = 0.0;
     magnetTimeLeft = 0.0;
@@ -766,6 +859,7 @@ class GameEngine {
     bumpers.clear();
     portals.clear();
     barriers.clear();
+    meteors.clear();
     particles.clear();
     shockwaves.clear();
     floatingTexts.clear();
@@ -1042,23 +1136,37 @@ class GameEngine {
         type = NodeType.treasure;
       } else if (idx >= 10 && _rng.nextDouble() < 0.065) {
         type = NodeType.boost;
-      } else if (idx >= 15 && _rng.nextDouble() < 0.16) {
+      } else if (idx >= 9 && _rng.nextDouble() < 0.10) {
+        type = NodeType.pulsar;
+      } else if (idx >= 11 && _rng.nextDouble() < 0.10) {
+        type = NodeType.repulsor;
+      } else if (idx >= 14 && _rng.nextDouble() < 0.11) {
+        type = NodeType.fragile;
+      } else if (idx >= 15 && _rng.nextDouble() < 0.15) {
         type = NodeType.gravity;
-      } else if (idx >= 12 && _rng.nextDouble() < 0.16) {
+      } else if (idx >= 12 && _rng.nextDouble() < 0.14) {
         type = NodeType.reverse;
-      } else if (idx >= 8 && _rng.nextDouble() < 0.18) {
+      } else if (idx >= 8 && _rng.nextDouble() < 0.15) {
         type = NodeType.timed;
       }
     } else if (idx >= 10 && _rng.nextDouble() < 0.06) {
       type = NodeType.boost;
-    } else if (idx >= 10 && _rng.nextDouble() < 0.15) {
+    } else if (idx >= 9 && _rng.nextDouble() < 0.10) {
+      type = NodeType.pulsar;
+    } else if (idx >= 11 && _rng.nextDouble() < 0.10) {
+      type = NodeType.repulsor;
+    } else if (idx >= 10 && _rng.nextDouble() < 0.14) {
       type = NodeType.gravity;
     }
 
     final isHardcore = mode == GameMode.hardcore;
     double capR = (45.0 - difficulty * 11.0).clamp(32.0, 46.0);
     if (type == NodeType.boss) capR = 52.0;
-    if (type == NodeType.treasure || type == NodeType.boost) capR = 49.0;
+    if (type == NodeType.treasure ||
+        type == NodeType.boost ||
+        type == NodeType.pulsar) {
+      capR = 49.0;
+    }
     if (isHardcore) capR = (capR * 0.86).clamp(28.0, 44.0);
     final perfR = capR * 0.40;
     final orbR = capR * 0.82;
@@ -1072,6 +1180,7 @@ class GameEngine {
     if (type != NodeType.boss &&
         type != NodeType.treasure &&
         type != NodeType.boost &&
+        type != NodeType.pulsar &&
         idx >= 5 &&
         _rng.nextDouble() < (0.24 + difficulty * 0.42)) {
       final roomLeft = newX - 58.0;
@@ -1091,7 +1200,10 @@ class GameEngine {
     final shields = <double>[];
     double shieldSweep = 0.85;
     double shieldRot = 0.0;
-    if (!isZen && type != NodeType.treasure && type != NodeType.boost) {
+    if (!isZen &&
+        type != NodeType.treasure &&
+        type != NodeType.boost &&
+        type != NodeType.repulsor) {
       final laserChance = isHardcore
           ? (0.45 + difficulty * 0.42)
           : (dRule == DailyRule.laserStorm
@@ -1333,25 +1445,99 @@ class GameEngine {
   }
 
   void _launchOrb(GameTheme theme, {double? customVx, double? customVy}) {
+    final launchedFrom = currentNode;
     isOrbiting = false;
     isAiming = false;
     hasShotOnce = true;
     bouncedThisFlight = false;
-    lastLeftNode = currentNode;
+    usedPortalThisFlight = false;
+    nearMissThisFlight = false;
+    _slingshotDeflectedNodes.clear();
+    _repulsorDeflectedNodes.clear();
+    lastLeftNode = launchedFrom;
     captureTetherAlpha = 0.0;
+
+    // Orbital tangent unit vector at launch instant
+    final tanX = -orbitDir * sin(orbitAngle);
+    final tanY = orbitDir * cos(orbitAngle);
+
     if (customVx != null && customVy != null) {
       orbVx = customVx;
       orbVy = customVy;
     } else {
       final speed = isFever ? baseLaunchSpeed * 1.12 : baseLaunchSpeed;
-      orbVx = -orbitDir * sin(orbitAngle) * speed;
-      orbVy = orbitDir * cos(orbitAngle) * speed;
+      orbVx = tanX * speed;
+      orbVy = tanY * speed;
     }
+
+    final mult = (isFever ? 2 : 1) * (mode == GameMode.hardcore ? 2 : 1);
+
+    // Tangential Angular Momentum Bonus (Teğet İtkisi): launching aligned with orbital motion
+    final launchSpd = sqrt(orbVx * orbVx + orbVy * orbVy);
+    if (!isTutorial && launchSpd > 10.0) {
+      final align = (orbVx / launchSpd) * tanX + (orbVy / launchSpd) * tanY;
+      if (align >= 0.72) {
+        orbVx *= 1.14;
+        orbVy *= 1.14;
+        final tanPts = 25 * mult;
+        score += tanPts;
+        _checkBestScore();
+        floatingTexts.add(FloatingText(
+          text: 'TEĞET İTKİSİ! +$tanPts',
+          x: orbX.clamp(84.0, logicalWidth - 84.0),
+          y: orbY + 26,
+          color: theme.secondary,
+          fontSize: 15,
+          maxLife: 0.9,
+        ));
+      }
+    }
+
+    // Pulsar Peak Launch Bonus (Pulsar İtkisi): timed launch during pulse peak
+    if (!isTutorial && launchedFrom.isPulsarPeak) {
+      orbVx *= 1.22;
+      orbVy *= 1.22;
+      final pSpd = sqrt(orbVx * orbVx + orbVy * orbVy);
+      if (pSpd > 1280.0) {
+        orbVx = orbVx / pSpd * 1280.0;
+        orbVy = orbVy / pSpd * 1280.0;
+      }
+      invulnTimeLeft = max(invulnTimeLeft, 1.15);
+      final pPts = 65 * mult;
+      score += pPts;
+      _checkBestScore();
+      shakeIntensity = 7.5;
+      NativeBridge.playSound('fever');
+      NativeBridge.hapticHeavy();
+      _spawnBurst(launchedFrom.x, launchedFrom.y, theme.gold, 22, speed: 240);
+      shockwaves.add(Shockwave(
+        x: launchedFrom.x,
+        y: launchedFrom.y,
+        maxRadius: launchedFrom.captureRadius * 2.6,
+        maxLife: 0.65,
+        color: theme.gold,
+      ));
+      floatingTexts.add(FloatingText(
+        text: 'PULSAR İTKİSİ! +$pPts',
+        x: logicalWidth / 2,
+        y: orbY + 52,
+        color: theme.gold,
+        fontSize: 19,
+        maxLife: 1.1,
+      ));
+    }
+
+    // Fragile Node departure: shatters 0.45s after launch so player cannot return to it
+    if (launchedFrom.type == NodeType.fragile && !launchedFrom.shattered) {
+      launchedFrom.fragileDecayLeft = 0.45;
+      launchedFrom.fragileCrack = max(launchedFrom.fragileCrack, 0.55);
+    }
+
     orbHeading = atan2(orbVy, orbVx);
     orbStretch = 1.40;
     orbStretchVel = 0.0;
 
-    currentNode.applyImpulse(-orbVx * 0.09, -orbVy * 0.09, -2.4);
+    launchedFrom.applyImpulse(-orbVx * 0.09, -orbVy * 0.09, -2.4);
 
     if (!devMode && !isTutorial) profile.totalLaunches += 1;
 
@@ -1434,6 +1620,25 @@ class GameEngine {
 
     for (final n in nodes) {
       n.update(dt, time, slowFactor);
+      if (n.type == NodeType.fragile &&
+          !n.shattered &&
+          n.fragileDecayLeft > 0) {
+        n.fragileDecayLeft = max(0.0, n.fragileDecayLeft - dt);
+        n.fragileCrack = (1.0 - n.fragileDecayLeft / 0.45).clamp(0.45, 1.0);
+        if (n.fragileDecayLeft <= 0) {
+          n.shattered = true;
+          NativeBridge.playSound('shatter');
+          _spawnBurst(n.x, n.y, theme.gold, 16, speed: 210);
+          _spawnBurst(n.x, n.y, theme.danger, 10, speed: 170);
+          shockwaves.add(Shockwave(
+            x: n.x,
+            y: n.y,
+            maxRadius: n.captureRadius * 1.9,
+            maxLife: 0.48,
+            color: theme.gold,
+          ));
+        }
+      }
     }
     for (final b in bumpers) {
       if (b.hitAnim > 0) b.hitAnim = max(0.0, b.hitAnim - dt * 2.8);
@@ -1497,6 +1702,20 @@ class GameEngine {
     }
     if (recordBannerTimer > 0) {
       recordBannerTimer = max(0.0, recordBannerTimer - dt);
+    }
+    if (altitudeBannerTimer > 0) {
+      altitudeBannerTimer = max(0.0, altitudeBannerTimer - dt);
+    }
+    if (!isTutorial) {
+      final layer = altitudeLayerForY(camY);
+      if (layer > currentAltitudeLayer) {
+        currentAltitudeLayer = layer;
+        altitudeBannerTitle = altitudeLayers[layer].$2;
+        altitudeBannerSub = altitudeLayers[layer].$3;
+        altitudeBannerTimer = 2.4;
+        NativeBridge.playSound('unlock');
+        onHudChanged?.call();
+      }
     }
     if (comboTimeLeft > 0) {
       final timerRate = isAiming ? 0.65 : 1.0;
@@ -1664,10 +1883,12 @@ class GameEngine {
       orbVy = gRes.vy;
       activeGravityNode = gRes.pulledBy;
       activeGravityStrength = gRes.pullStrength;
-      if (gRes.pulledBy != null &&
-          gRes.pulledBy != lastLeftNode &&
-          sqrt(orbVx * orbVx + orbVy * orbVy) > 460.0) {
-        _slingshotDeflectedNodes.add(gRes.pulledBy!.index);
+      if (gRes.pulledBy != null && gRes.pulledBy != lastLeftNode) {
+        if (gRes.pulledBy!.type == NodeType.repulsor) {
+          _repulsorDeflectedNodes.add(gRes.pulledBy!.index);
+        } else if (sqrt(orbVx * orbVx + orbVy * orbVy) > 460.0) {
+          _slingshotDeflectedNodes.add(gRes.pulledBy!.index);
+        }
       }
 
       // Magnet shard attraction
@@ -1782,6 +2003,7 @@ class GameEngine {
             orbVy = orbVy / outSpd * 1480.0;
           }
           lastLeftNode = null;
+          usedPortalThisFlight = true;
           // Cancel any Gama hit-stop race & grant brief post-wormhole Gama immunity
           portalGraceTime = 0.85;
           _pendingDeathReason = null;
@@ -1919,7 +2141,7 @@ class GameEngine {
       // Node capture (direct orbit snap when entering dotted outer ring slowly)
       final flightSpd = sqrt(orbVx * orbVx + orbVy * orbVy);
       for (final node in nodes) {
-        if (node == lastLeftNode) continue;
+        if (node == lastLeftNode || node.shattered) continue;
         final dx = orbX - node.x;
         final dy = orbY - node.y;
         final distSq = dx * dx + dy * dy;
@@ -1994,6 +2216,7 @@ class GameEngine {
                 return;
               }
             } else if (_isNearShield(entryAngle, node)) {
+              nearMissThisFlight = true;
               score += 30;
               if (!devMode) profile.totalCloseCalls += 1;
               _progressMission(MissionKind.nearMiss, 1, theme);
@@ -2012,17 +2235,109 @@ class GameEngine {
         }
       }
 
-      // Fall / Gama Radyasyonu check (immune during post-wormhole grace period)
-      final fallThreshold = hasTide ? tideY + 8 : camY - logicalHeight * 0.30;
-      if (portalGraceTime <= 0 && orbY < fallThreshold) {
-        _beginHitStop(
-          theme,
-          hasTide ? 'GAMA RADYASYONU!' : 'YÖRÜNGEDEN DÜŞTÜN!',
-        );
+      // Instant screen-bottom fall check + Gama Radyasyonu check
+      // Even if Gama is far below, falling below the visible screen bottom ends the run immediately!
+      final screenBottom = camY - logicalHeight * 0.32;
+      final hitGama = hasTide && portalGraceTime <= 0 && orbY < tideY + 8;
+      final fellOffScreen = orbY < screenBottom;
+      if (hitGama) {
+        _beginHitStop(theme, 'GAMA RADYASYONU!');
+        return;
+      } else if (fellOffScreen) {
+        _beginHitStop(theme, 'YÖRÜNGEDEN DÜŞTÜN!');
         return;
       }
 
       trail.add(TrailPoint(orbX, orbY, isFever ? 0.55 : 0.36));
+    }
+
+    // Deep-Space Meteor event (high altitude: score >= 1200 or camY >= 2400)
+    if (!isTutorial &&
+        mode != GameMode.zen &&
+        (score >= 1200 || camY >= 2400.0)) {
+      meteorSpawnCooldown -= dt;
+      if (meteorSpawnCooldown <= 0) {
+        meteorSpawnCooldown = 7.2 + _rng.nextDouble() * 4.8;
+        final fromLeft = _rng.nextBool();
+        final sx = fromLeft ? -18.0 : logicalWidth + 18.0;
+        final sy = camY + 95.0 + _rng.nextDouble() * 190.0;
+        final speedX = (fromLeft ? 1.0 : -1.0) * (210.0 + _rng.nextDouble() * 75.0);
+        final speedY = -(65.0 + _rng.nextDouble() * 55.0);
+        meteors.add(SpaceMeteor(
+          x: sx,
+          y: sy,
+          vx: speedX,
+          vy: speedY,
+          telegraphLeft: 0.85,
+        ));
+      }
+    }
+
+    for (final m in meteors) {
+      if (m.destroyed) continue;
+      if (m.telegraphLeft > 0) {
+        m.telegraphLeft = max(0.0, m.telegraphLeft - dt);
+        continue;
+      }
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (!isOrbiting) {
+        final dx = orbX - m.x;
+        final dy = orbY - m.y;
+        final hitR = m.radius + orbRadius;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          m.destroyed = true;
+          if (isFever || invulnTimeLeft > 0) {
+            final mult =
+                (isFever ? 2 : 1) * (mode == GameMode.hardcore ? 2 : 1);
+            final pts = 120 * mult;
+            score += pts;
+            final bonusShards = mode == GameMode.hardcore ? 6 : 3;
+            if (!devMode) {
+              totalShards += bonusShards;
+              runShards += bonusShards;
+            }
+            _checkBestScore();
+            shakeIntensity = 9.5;
+            NativeBridge.playSound('smash');
+            NativeBridge.hapticHeavy();
+            _spawnBurst(m.x, m.y, theme.gold, 28, speed: 270);
+            _spawnBurst(m.x, m.y, theme.danger, 16, speed: 220);
+            shockwaves.add(Shockwave(
+              x: m.x,
+              y: m.y,
+              maxRadius: 96,
+              maxLife: 0.55,
+              color: theme.gold,
+            ));
+            floatingTexts.add(FloatingText(
+              text: 'GÖKTAŞI PARÇALANDI! +$bonusShards ♦',
+              x: logicalWidth / 2,
+              y: m.y + 34,
+              color: theme.gold,
+              fontSize: 18,
+              maxLife: 1.2,
+            ));
+          } else if (hasShield) {
+            hasShield = false;
+            invulnTimeLeft = 0.75;
+            shakeIntensity = 8.0;
+            NativeBridge.playSound('shield_save');
+            NativeBridge.hapticHeavy();
+            _spawnBurst(m.x, m.y, theme.primary, 22, speed: 220);
+            floatingTexts.add(FloatingText(
+              text: 'KALKAN KURTARDI!',
+              x: m.x.clamp(80.0, logicalWidth - 80.0),
+              y: m.y + 28,
+              color: theme.primary,
+              fontSize: 17,
+            ));
+          } else {
+            _beginHitStop(theme, 'GÖKTAŞI ÇARPTI!');
+            return;
+          }
+        }
+      }
     }
 
     if (!isTutorial) {
@@ -2031,12 +2346,19 @@ class GameEngine {
       }
     }
     final pruneY = camY - logicalHeight * 0.8;
-    nodes.removeWhere((n) => n.y < pruneY && n != currentNode);
+    nodes.removeWhere((n) => (n.y < pruneY || n.shattered) && n != currentNode);
     shards.removeWhere((s) => s.y < pruneY || s.collected);
     powerUps.removeWhere((p) => p.y < pruneY || p.collected);
     bumpers.removeWhere((b) => b.y < pruneY);
     portals.removeWhere((p) => p.exitY < pruneY);
     barriers.removeWhere((g) => g.y < pruneY || g.broken);
+    meteors.removeWhere(
+      (m) =>
+          m.destroyed ||
+          m.y < pruneY ||
+          m.x < -80.0 ||
+          m.x > logicalWidth + 80.0,
+    );
   }
 
   void _activatePowerUp(PowerUpItem pu, GameTheme theme) {
@@ -2364,6 +2686,54 @@ class GameEngine {
       ));
     }
 
+    // Fragile node landing crack & bonus
+    if (node.type == NodeType.fragile && !wasVisited) {
+      node.fragileCrack = 0.38;
+      final fPts = 45 * mult;
+      score += fPts;
+      floatingTexts.add(FloatingText(
+        text: 'KIRILGAN DÜĞÜM! +$fPts',
+        x: node.x.clamp(86.0, logicalWidth - 86.0),
+        y: node.y + 44,
+        color: theme.gold,
+        fontSize: 15,
+      ));
+    } else if (node.type == NodeType.repulsor && !wasVisited && !isTutorial) {
+      final rPts = 55 * mult;
+      score += rPts;
+      floatingTexts.add(FloatingText(
+        text: 'ANTİ-ÇEKİM USTASI! +$rPts',
+        x: logicalWidth / 2,
+        y: node.y + 48,
+        color: const Color(0xFF38BDF8),
+        fontSize: 16,
+      ));
+    }
+
+    // Repulsor deflection mastery bonus: curved off an anti-gravity node & landed on another!
+    final didRepulsorBounce = !wasVisited &&
+        !isTutorial &&
+        _repulsorDeflectedNodes.any((id) => id != node.index);
+    _repulsorDeflectedNodes.clear();
+    if (didRepulsorBounce) {
+      final repPts = 65 * mult;
+      score += repPts;
+      final repShards = mode == GameMode.hardcore ? 4 : 2;
+      if (!devMode && mode != GameMode.zen) {
+        totalShards += repShards;
+        runShards += repShards;
+      }
+      _spawnBurst(node.x, node.y, const Color(0xFF38BDF8), 18, speed: 220);
+      floatingTexts.add(FloatingText(
+        text: 'İTİCİ SEKMESİ! +$repShards ♦',
+        x: logicalWidth / 2,
+        y: node.y + 84,
+        color: const Color(0xFF38BDF8),
+        fontSize: 17,
+        maxLife: 1.15,
+      ));
+    }
+
     // Gravitational Slingshot mastery bonus: curved through another node's gravity field & landed!
     final didGravitySlingshot = !wasVisited &&
         !isTutorial &&
@@ -2399,6 +2769,57 @@ class GameEngine {
         maxLife: 1.25,
       ));
     }
+
+    // Acrobatics / Style Chain (combining 2+ distinct flight techniques in one jump!)
+    int techCount = 0;
+    if (bouncedThisFlight) techCount++;
+    if (didGravitySlingshot) techCount++;
+    if (didRepulsorBounce) techCount++;
+    if (usedPortalThisFlight) techCount++;
+    if (skipped) techCount++;
+    if (isPerfect) techCount++;
+    if (nearMissThisFlight) techCount++;
+    if (!wasVisited && !isTutorial && techCount >= 2) {
+      final isLegend = techCount >= 3;
+      final acroPts = (isLegend ? 180 : 90) * mult;
+      score += acroPts;
+      final extraCombo = isLegend ? 2 : 1;
+      combo += extraCombo;
+      if (combo > maxCombo) maxCombo = combo;
+      if (!devMode && combo > profile.allTimeMaxCombo) {
+        profile.allTimeMaxCombo = combo;
+      }
+      final acroShards =
+          (isLegend ? 4 : 2) * (mode == GameMode.hardcore ? 2 : 1);
+      if (!devMode && mode != GameMode.zen) {
+        totalShards += acroShards;
+        runShards += acroShards;
+      }
+      hitStopLeft = max(hitStopLeft, 0.06);
+      camZoom = 1.045;
+      _spawnBurst(node.x, node.y, theme.gold, isLegend ? 32 : 22, speed: 280);
+      shockwaves.add(Shockwave(
+        x: node.x,
+        y: node.y,
+        maxRadius: capR * (isLegend ? 3.0 : 2.3),
+        maxLife: 0.75,
+        color: theme.gold,
+      ));
+      NativeBridge.playSound('mission');
+      NativeBridge.hapticHeavy();
+      floatingTexts.add(FloatingText(
+        text: isLegend
+            ? 'EFSANEVİ AKROBASİ! +$acroShards ♦'
+            : 'KOZMİK AKROBASİ! +$acroShards ♦',
+        x: logicalWidth / 2,
+        y: node.y + 112,
+        color: theme.gold,
+        fontSize: isLegend ? 21 : 19,
+        maxLife: 1.35,
+      ));
+    }
+    usedPortalThisFlight = false;
+    nearMissThisFlight = false;
 
     // Friend Challenge target beat celebration!
     if (isChallenge &&

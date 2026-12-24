@@ -10,9 +10,22 @@ class PatchNote {
   });
 }
 
-const String kOrbelisVersion = 'v3.3.0';
+const String kOrbelisVersion = 'v3.4.0';
 
 const List<PatchNote> orbelisPatchNotes = [
+  PatchNote(
+    version: 'v3.4.0',
+    title: 'İtici Düğüm, Pulsar, Çatlayan Düğüm, Göktaşı & İrtifa Katmanları',
+    changes: [
+      'Yeni İtici (Anti-Yerçekimi) Düğüm: Ters kare yasasıyla dışa iten buz-mavi alan ve yaratıcı "İTİCİ SEKMESİ!" atışları.',
+      'Yeni Pulsar (Nabız) Düğümü: Altın nabız zirvesinde fırlayınca "PULSAR İTKİSİ!" ile ekstra hız ve geçici lazer kırma zırhı.',
+      'Yeni Çatlayan (Kırılgan) Düğüm: Üzerine inince çatlar, fırladıktan 0.45 sn sonra parçalanıp yok olur (+45 puan).',
+      'İrtifa Katmanları: Atmosfer → Yörünge → Nebula → Derin Uzay → Tekillik boyunca arka plan ve kozmik bulutsular canlı evrilir.',
+      'Açısal Momentum Bonusu (TEĞET İTKİSİ!): Yörünge dönüş yönüyle uyumlu atışlarda ekstra hız ve puan.',
+      'Akrobasi / Stil Zinciri: Aynı uçuşta 2+ tekniği birleştirince KOZMİK / EFSANEVİ AKROBASİ bonusu.',
+      'Nişan çizgisinde duvar sekme işareti & itici/çekici renk ipuçları, yüksek irtifada Derin Uzay Göktaşı ve ekran altı anında ölüm düzeltmesi.',
+    ],
+  ),
   PatchNote(
     version: 'v3.3.0',
     title: 'Ters Kare Yerçekimi, Gama Radyasyonu & Işık Momentumu',

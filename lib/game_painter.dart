@@ -49,31 +49,63 @@ class GamePainter extends CustomPainter {
     double toScreenX(double wx) => wx * scale;
     double toScreenY(double wy) => size.height * 0.72 - (wy - engine.camY) * scale;
 
-    // 1. Altitude-evolving Studio / Theme background gradient
+    // 1. Altitude-evolving Studio / Theme background gradient (Atmosfer -> Yörünge -> Nebula -> Derin Uzay -> Tekillik)
     final bgRect = Offset.zero & size;
-    final altitudeFrac = ((engine.camY - 120.0) / 5500.0).clamp(0.0, 1.0);
+    final altitudeFrac = ((engine.camY - 120.0) / 8200.0).clamp(0.0, 1.0);
     final feverPulse =
         engine.isFever ? (0.08 + 0.05 * sin(engine.time * 10)) : 0.0;
     final slowTint = engine.slowMoTimeLeft > 0 ? 0.07 : 0.0;
 
-    // Subtle sky evolution as player climbs higher (respects Light & Dark themes)
-    final altTopTarget = theme.isLight
-        ? Color.lerp(theme.bgTop, theme.secondary, 0.16)!
-        : Color.lerp(theme.bgTop, Colors.black, 0.35)!;
-    final altBotTarget = theme.isLight
-        ? Color.lerp(theme.bgBottom, theme.accent, 0.14)!
-        : Color.lerp(theme.bgBottom, theme.secondary, 0.12)!;
-
-    final baseTop = Color.lerp(theme.bgTop, altTopTarget, altitudeFrac)!;
-    final baseBot = Color.lerp(theme.bgBottom, altBotTarget, altitudeFrac)!;
+    // Multi-stage sky evolution as player climbs higher (respects Light & Dark themes)
+    final Color altTopTarget;
+    final Color altBotTarget;
+    if (altitudeFrac < 0.45) {
+      final f = altitudeFrac / 0.45;
+      altTopTarget = Color.lerp(
+        theme.bgTop,
+        theme.isLight
+            ? Color.lerp(theme.bgTop, theme.secondary, 0.14)!
+            : Color.lerp(theme.bgTop, const Color(0xFF0E1328), 0.45)!,
+        f,
+      )!;
+      altBotTarget = Color.lerp(
+        theme.bgBottom,
+        theme.isLight
+            ? Color.lerp(theme.bgBottom, theme.accent, 0.10)!
+            : Color.lerp(theme.bgBottom, theme.secondary, 0.10)!,
+        f,
+      )!;
+    } else {
+      final f = ((altitudeFrac - 0.45) / 0.55).clamp(0.0, 1.0);
+      final midTop = theme.isLight
+          ? Color.lerp(theme.bgTop, theme.secondary, 0.14)!
+          : Color.lerp(theme.bgTop, const Color(0xFF0E1328), 0.45)!;
+      final midBot = theme.isLight
+          ? Color.lerp(theme.bgBottom, theme.accent, 0.10)!
+          : Color.lerp(theme.bgBottom, theme.secondary, 0.10)!;
+      altTopTarget = Color.lerp(
+        midTop,
+        theme.isLight
+            ? Color.lerp(theme.bgTop, const Color(0xFF312E81), 0.22)!
+            : const Color(0xFF06040E),
+        f,
+      )!;
+      altBotTarget = Color.lerp(
+        midBot,
+        theme.isLight
+            ? Color.lerp(theme.bgBottom, theme.secondary, 0.18)!
+            : Color.lerp(const Color(0xFF140B29), theme.gold, 0.08)!,
+        f,
+      )!;
+    }
 
     final topColor = Color.lerp(
-      Color.lerp(baseTop, theme.gold, feverPulse)!,
+      Color.lerp(altTopTarget, theme.gold, feverPulse)!,
       theme.isLight ? const Color(0xFFE4E7F2) : const Color(0xFF1A1E33),
       slowTint,
     )!;
     final bottomColor =
-        Color.lerp(baseBot, theme.primary, feverPulse * 0.45)!;
+        Color.lerp(altBotTarget, theme.primary, feverPulse * 0.45)!;
 
     canvas.drawRect(
       bgRect,
@@ -84,6 +116,28 @@ class GamePainter extends CustomPainter {
           colors: [topColor, bottomColor],
         ).createShader(bgRect),
     );
+
+    // Subtle Nebula / Deep Space parallax cosmic wisps above 2800m
+    if (altitudeFrac > 0.28) {
+      final nebAlpha = ((altitudeFrac - 0.28) / 0.72).clamp(0.0, 1.0) *
+          (theme.isLight ? 0.11 : 0.18);
+      final driftY1 = (size.height * 0.28 + (engine.camY * 0.04) % size.height);
+      final driftY2 = (size.height * 0.68 + (engine.camY * 0.025) % size.height);
+      _drawSoftGlow(
+        canvas,
+        Offset(size.width * 0.22, driftY1 % (size.height + 240) - 120),
+        195 * scale,
+        theme.secondary,
+        nebAlpha,
+      );
+      _drawSoftGlow(
+        canvas,
+        Offset(size.width * 0.80, driftY2 % (size.height + 240) - 120),
+        175 * scale,
+        theme.gold,
+        nebAlpha * 0.78,
+      );
+    }
 
     canvas.save();
     // Dynamic camera zoom centered around the play focal area
@@ -114,7 +168,7 @@ class GamePainter extends CustomPainter {
     // 4. Clean architectural side rails
     _drawWalls(canvas, size, scale);
 
-    // 5. Shockwaves (5 custom impact styles)
+    // 5. Shockwaves (custom impact styles)
     final impactStyle = impactStyles[
             engine.profile.selectedImpactIdx.clamp(0, impactStyles.length - 1)]
         .type;
@@ -129,11 +183,12 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 6. Tactile Nodes (6 custom node designs + kinetic recoil)
+    // 6. Tactile Nodes (custom node designs + kinetic recoil)
     final nodeStyle = nodeStyles[
             engine.profile.selectedNodeIdx.clamp(0, nodeStyles.length - 1)]
         .type;
     for (final node in engine.nodes) {
+      if (node.shattered) continue;
       final sy = toScreenY(node.y + node.recoilY);
       if (sy < -150 || sy > size.height + 150) continue;
       _drawNode(canvas, node, toScreenX(node.x + node.recoilX), sy, scale, nodeStyle);
@@ -171,6 +226,12 @@ class GamePainter extends CustomPainter {
       final sy = toScreenY(g.y);
       if (sy < -60 || sy > size.height + 60) continue;
       _drawGlassBarrier(canvas, g, toScreenX(g.x), sy, scale);
+    }
+
+    // 6e. Deep-Space Meteors (telegraph warning line & fiery comet)
+    for (final m in engine.meteors) {
+      if (m.destroyed) continue;
+      _drawSpaceMeteor(canvas, m, scale, toScreenX, toScreenY);
     }
 
     // 7. Faceted Crystal Shards
@@ -223,7 +284,7 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 10. Trail (8 styles) & Tactile Orb (8 skins)
+    // 10. Trail & Tactile Orb
     if (engine.state != GameState.gameOver) {
       _drawTrail(canvas, scale, toScreenX, toScreenY);
       _drawOrb(canvas, toScreenX(engine.orbX), toScreenY(engine.orbY), scale);
@@ -239,10 +300,12 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // 12. Translucent Glass Wave Tide (Classic & Daily only, never in Tutorial)
+    // 12. Rising Gama Radyasyonu Wave (Classic, Daily & Hardcore, never in Tutorial)
     if (engine.state != GameState.menu &&
         !engine.isTutorial &&
-        (engine.mode == GameMode.classic || engine.mode == GameMode.daily)) {
+        (engine.mode == GameMode.classic ||
+            engine.mode == GameMode.daily ||
+            engine.mode == GameMode.hardcore)) {
       _drawGlassWaveTide(canvas, size, scale, toScreenY(engine.tideY));
     }
 
@@ -330,6 +393,54 @@ class GamePainter extends CustomPainter {
             end: Alignment.bottomCenter,
             colors: [theme.gold.withValues(alpha: flashA), Colors.transparent],
           ).createShader(topRect),
+      );
+    }
+
+    // 15b. Cosmic Altitude Layer transition pill (YÖRÜNGE / NEBULA / DERİN UZAY / TEKİLLİK)
+    if (engine.altitudeBannerTimer > 0 && engine.state == GameState.playing) {
+      final frac = (engine.altitudeBannerTimer / 2.4).clamp(0.0, 1.0);
+      final alpha = frac > 0.82
+          ? ((1.0 - frac) / 0.18).clamp(0.0, 1.0)
+          : (frac < 0.22 ? (frac / 0.22).clamp(0.0, 1.0) : 1.0);
+      final slideY = (1.0 - alpha) * -10.0 * scale;
+      final label = '${engine.altitudeBannerTitle}  ·  ${engine.altitudeBannerSub}';
+      final tp = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: TextStyle(
+            color: theme.ink.withValues(alpha: 0.90 * alpha),
+            fontSize: 11.5 * scale,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 2.2,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final pillW = tp.width + 28 * scale;
+      final pillH = 26 * scale;
+      final pillRect = Rect.fromLTWH(
+        (size.width - pillW) / 2,
+        size.height * 0.175 + slideY,
+        pillW,
+        pillH,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(pillRect, Radius.circular(13 * scale)),
+        Paint()..color = theme.surface.withValues(alpha: 0.84 * alpha),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(pillRect, Radius.circular(13 * scale)),
+        Paint()
+          ..color = theme.gold.withValues(alpha: 0.45 * alpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1 * scale,
+      );
+      tp.paint(
+        canvas,
+        Offset(
+          (size.width - tp.width) / 2,
+          pillRect.top + (pillH - tp.height) / 2,
+        ),
       );
     }
 
@@ -893,6 +1004,12 @@ class GamePainter extends CustomPainter {
       ringAccent = const Color(0xFF18C991);
     } else if (node.type == NodeType.gravity) {
       ringAccent = const Color(0xFF7C5CFC);
+    } else if (node.type == NodeType.repulsor) {
+      ringAccent = const Color(0xFF38BDF8);
+    } else if (node.type == NodeType.pulsar) {
+      ringAccent = node.isPulsarPeak ? theme.gold : const Color(0xFF22D3EE);
+    } else if (node.type == NodeType.fragile) {
+      ringAccent = const Color(0xFFF97316);
     } else if (node.type == NodeType.reverse) {
       ringAccent = theme.primary;
     } else if (node.type == NodeType.timed) {
@@ -921,12 +1038,31 @@ class GamePainter extends CustomPainter {
       );
     }
 
-    // Universal outer gravitational field slightly beyond the capture ring
+    // Pulsar rhythmic electromagnetic pulse wave + peak sweet-spot halo
+    if (node.type == NodeType.pulsar) {
+      final pWaveR = capR * (0.68 + 0.96 * node.pulsarPhase);
+      final pAlpha = (1.0 - node.pulsarPhase).clamp(0.0, 1.0);
+      canvas.drawCircle(
+        center,
+        pWaveR,
+        Paint()
+          ..color = (node.isPulsarPeak ? theme.gold : const Color(0xFF22D3EE))
+              .withValues(alpha: pAlpha * 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (node.isPulsarPeak ? 2.6 : 1.5) * scale,
+      );
+      if (node.isPulsarPeak) {
+        _drawSoftGlow(canvas, center, capR * 1.55, theme.gold, 0.34);
+      }
+    }
+
+    // Universal outer gravitational / anti-gravity field slightly beyond the capture ring
     final bool isPullingOrb =
         !engine.isOrbiting && engine.activeGravityNode == node;
     final double pullAmt = isPullingOrb ? engine.activeGravityStrength : 0.0;
     final double fieldR = engine.gravityFieldRadiusFor(node) * scale;
-    final Color fieldCol = node.type == NodeType.gravity
+    final Color fieldCol = (node.type == NodeType.gravity ||
+            node.type == NodeType.repulsor)
         ? ringAccent
         : (isPullingOrb ? theme.primary : theme.ink);
 
@@ -938,14 +1074,42 @@ class GamePainter extends CustomPainter {
         fieldCol,
         0.11 + 0.12 * pullAmt,
       );
-    } else if (node.type == NodeType.gravity) {
+    } else if (node.type == NodeType.gravity || node.type == NodeType.repulsor) {
       _drawSoftGlow(
         canvas,
         center,
         fieldR * 0.96,
         ringAccent,
-        0.08,
+        0.09,
       );
+    }
+
+    // Repulsor outward animated ripple + 4 outward chevron cues
+    if (node.type == NodeType.repulsor) {
+      final repWave = (engine.time * 0.85) % 1.0;
+      final repR = capR * 0.85 + (fieldR - capR * 0.85) * repWave;
+      canvas.drawCircle(
+        center,
+        repR,
+        Paint()
+          ..color = ringAccent.withValues(alpha: (1.0 - repWave) * 0.34)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4 * scale,
+      );
+      final chevPaint = Paint()
+        ..color = ringAccent.withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3 * scale
+        ..strokeCap = StrokeCap.round;
+      for (int i = 0; i < 4; i++) {
+        final a = i * pi / 2 + pi / 4;
+        final cr = (capR + fieldR) * 0.5;
+        final tip = Offset(sx + cos(a) * (cr + 4 * scale), sy + sin(a) * (cr + 4 * scale));
+        final w1 = Offset(sx + cos(a - 0.12) * (cr - 3 * scale), sy + sin(a - 0.12) * (cr - 3 * scale));
+        final w2 = Offset(sx + cos(a + 0.12) * (cr - 3 * scale), sy + sin(a + 0.12) * (cr - 3 * scale));
+        canvas.drawLine(w1, tip, chevPaint);
+        canvas.drawLine(w2, tip, chevPaint);
+      }
     }
 
     canvas.drawCircle(
@@ -957,8 +1121,8 @@ class GamePainter extends CustomPainter {
         ..color = fieldCol.withValues(
           alpha: isPullingOrb
               ? (0.20 + 0.24 * pullAmt)
-              : (node.type == NodeType.gravity
-                  ? 0.20
+              : ((node.type == NodeType.gravity || node.type == NodeType.repulsor)
+                  ? 0.22
                   : (theme.isLight ? 0.085 : 0.11)),
         )
         ..style = PaintingStyle.stroke
@@ -1027,7 +1191,11 @@ class GamePainter extends CustomPainter {
     );
 
     // Matte obsidian/ceramic disc body (hexagonal for hexSeal, circular otherwise)
-    final discRect = Rect.fromCircle(center: center, radius: discR);
+    final double tremorX = (node.type == NodeType.fragile && node.fragileCrack > 0.1)
+        ? sin(engine.time * 52.0) * 1.4 * node.fragileCrack * scale
+        : 0.0;
+    final bodyCenter = Offset(sx + tremorX, sy);
+    final discRect = Rect.fromCircle(center: bodyCenter, radius: discR);
     final bodyPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
@@ -1045,10 +1213,10 @@ class GamePainter extends CustomPainter {
       ..strokeWidth = (node.type == NodeType.boss ? 3.2 : 2.1) * scale;
 
     if (nodeStyle == NodeStyleType.hexSeal) {
-      final hex = _polygonPath(sx, sy, discR * 1.05, 6, pi / 6);
+      final hex = _polygonPath(bodyCenter.dx, bodyCenter.dy, discR * 1.05, 6, pi / 6);
       canvas.drawPath(hex, bodyPaint);
       canvas.drawPath(hex, bezelPaint);
-      final innerHex = _polygonPath(sx, sy, discR * 0.78, 6, pi / 6);
+      final innerHex = _polygonPath(bodyCenter.dx, bodyCenter.dy, discR * 0.78, 6, pi / 6);
       canvas.drawPath(
         innerHex,
         Paint()
@@ -1057,8 +1225,32 @@ class GamePainter extends CustomPainter {
           ..strokeWidth = 1.0 * scale,
       );
     } else {
-      canvas.drawCircle(center, discR, bodyPaint);
-      canvas.drawCircle(center, discR, bezelPaint);
+      canvas.drawCircle(bodyCenter, discR, bodyPaint);
+      canvas.drawCircle(bodyCenter, discR, bezelPaint);
+    }
+
+    // Fragile crystalline fracture lines across the disc body
+    if (node.type == NodeType.fragile) {
+      final crackAlpha = (0.38 + node.fragileCrack * 0.62).clamp(0.0, 1.0);
+      final crackPaint = Paint()
+        ..color = Color.lerp(ringAccent, Colors.white, node.fragileCrack * 0.5)!
+            .withValues(alpha: crackAlpha)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (1.1 + node.fragileCrack * 0.9) * scale
+        ..strokeCap = StrokeCap.round;
+      for (int c = 0; c < 4; c++) {
+        final a = c * pi / 2 + 0.35;
+        final mid = Offset(
+          bodyCenter.dx + cos(a + 0.18) * discR * 0.46,
+          bodyCenter.dy + sin(a + 0.18) * discR * 0.46,
+        );
+        final end = Offset(
+          bodyCenter.dx + cos(a) * discR * (0.68 + node.fragileCrack * 0.26),
+          bodyCenter.dy + sin(a) * discR * (0.68 + node.fragileCrack * 0.26),
+        );
+        canvas.drawLine(bodyCenter, mid, crackPaint);
+        canvas.drawLine(mid, end, crackPaint);
+      }
     }
 
     // Node style filigree details (escalating craftsmanship & motion by tier)
@@ -1694,8 +1886,9 @@ class GamePainter extends CustomPainter {
     double vx = engine.aimVx;
     double vy = engine.aimVy;
 
-    const double stepDt = 0.032;
-    for (int i = 1; i <= 12; i++) {
+    const double stepDt = 0.030;
+    bool showedBounceMarker = false;
+    for (int i = 1; i <= 14; i++) {
       final g = engine.applyNodeGravity(
         px,
         py,
@@ -1708,28 +1901,129 @@ class GamePainter extends CustomPainter {
       vy = g.vy - engine.effectiveGravity * stepDt;
       px += vx * stepDt;
       py += vy * stepDt;
+
+      bool bouncedHere = false;
       if (px - engine.orbRadius < GameEngine.wallMargin) {
         px = GameEngine.wallMargin + engine.orbRadius;
         vx = vx.abs() * 0.94;
+        bouncedHere = true;
       } else if (px + engine.orbRadius >
           GameEngine.logicalWidth - GameEngine.wallMargin) {
         px = GameEngine.logicalWidth - GameEngine.wallMargin - engine.orbRadius;
         vx = -vx.abs() * 0.94;
+        bouncedHere = true;
       }
-      final alpha = (0.92 - i * 0.065).clamp(0.14, 0.92);
-      final dotR = (3.4 - i * 0.16) * scale;
+
       final dotPos = Offset(toScreenX(px), toScreenY(py));
+      if (bouncedHere && !showedBounceMarker) {
+        showedBounceMarker = true;
+        // Crisp diamond spark marker on the wall bounce impact point
+        final bPath = _polygonPath(dotPos.dx, dotPos.dy, 6.2 * scale, 4, 0);
+        canvas.drawPath(
+          bPath,
+          Paint()..color = theme.gold.withValues(alpha: 0.92),
+        );
+        canvas.drawCircle(
+          dotPos,
+          10.5 * scale,
+          Paint()
+            ..color = theme.gold.withValues(alpha: 0.45)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4 * scale,
+        );
+      }
+
+      Color dotColor = aimColor;
+      if (g.pulledBy != null) {
+        if (g.pulledBy!.type == NodeType.repulsor) {
+          dotColor = const Color(0xFF38BDF8);
+        } else if (g.pulledBy!.type == NodeType.gravity) {
+          dotColor = const Color(0xFF7C5CFC);
+        }
+      }
+
+      final alpha = (0.92 - i * 0.056).clamp(0.14, 0.92);
+      final dotR = (3.4 - i * 0.14) * scale;
       canvas.drawCircle(
         dotPos,
         dotR * 2.1,
-        Paint()..color = aimColor.withValues(alpha: alpha * 0.22),
+        Paint()..color = dotColor.withValues(alpha: alpha * 0.22),
       );
       canvas.drawCircle(
         dotPos,
         dotR,
-        Paint()..color = aimColor.withValues(alpha: alpha),
+        Paint()..color = dotColor.withValues(alpha: alpha),
       );
     }
+  }
+
+  void _drawSpaceMeteor(
+    Canvas canvas,
+    SpaceMeteor m,
+    double scale,
+    double Function(double) toScreenX,
+    double Function(double) toScreenY,
+  ) {
+    if (m.telegraphLeft > 0) {
+      // Sleek pulsing trajectory warning line + edge alert diamond
+      final pulse = 0.55 + 0.45 * sin(engine.time * 24.0);
+      final p0 = Offset(toScreenX(m.startX), toScreenY(m.startY));
+      final p1 = Offset(
+        toScreenX(m.startX + m.vx * 1.9),
+        toScreenY(m.startY + m.vy * 1.9),
+      );
+      canvas.drawLine(
+        p0,
+        p1,
+        Paint()
+          ..color = theme.danger.withValues(alpha: 0.26 * pulse)
+          ..strokeWidth = 2.0 * scale
+          ..strokeCap = StrokeCap.round,
+      );
+      final edgeX = m.vx > 0
+          ? toScreenX(GameEngine.wallMargin + 14)
+          : toScreenX(GameEngine.logicalWidth - GameEngine.wallMargin - 14);
+      final edgePos = Offset(edgeX, p0.dy);
+      _drawSoftGlow(canvas, edgePos, 18 * scale, theme.danger, 0.42 * pulse);
+      canvas.drawPath(
+        _polygonPath(edgePos.dx, edgePos.dy, 7.0 * scale, 4, 0),
+        Paint()..color = theme.gold.withValues(alpha: 0.92),
+      );
+      return;
+    }
+
+    // Active blazing comet/meteor with tapered golden-crimson tail
+    final pos = Offset(toScreenX(m.x), toScreenY(m.y));
+    final spd = sqrt(m.vx * m.vx + m.vy * m.vy);
+    final dirX = spd > 1 ? m.vx / spd : 1.0;
+    final dirY = spd > 1 ? m.vy / spd : 0.0;
+    final tailEnd = Offset(
+      pos.dx - dirX * 48 * scale,
+      pos.dy + dirY * 48 * scale,
+    );
+    canvas.drawLine(
+      tailEnd,
+      pos,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.transparent,
+            theme.danger.withValues(alpha: 0.65),
+            theme.gold.withValues(alpha: 0.95),
+          ],
+        ).createShader(Rect.fromPoints(tailEnd, pos))
+        ..strokeWidth = m.radius * 1.45 * scale
+        ..strokeCap = StrokeCap.round,
+    );
+    _drawSoftGlow(canvas, pos, m.radius * 2.1 * scale, theme.danger, 0.42);
+    canvas.drawCircle(
+      pos,
+      m.radius * scale,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [Colors.white, theme.gold, theme.danger],
+        ).createShader(Rect.fromCircle(center: pos, radius: m.radius * scale)),
+    );
   }
 
   void _drawTrail(
