@@ -926,64 +926,71 @@ class GamePainter extends CustomPainter {
         }
         break;
       case ImpactStyleType.galacticNova:
-        // Triple nested prismatic-gold shockwave + 16 starburst lances + 8 orbiting jewels
+        // Kronos Mührü: 4 rotating golden astrolabe arcs + counter-rotating cyan octagram + 12 dial ticks + 4 compass needles
+        final rotA = engine.time * 1.65;
+        final rotB = -engine.time * 1.25;
+        // Soft cyan-gold celestial aura
         canvas.drawCircle(
           center,
-          r * 1.08,
+          r * 1.02,
           Paint()
-            ..color = const Color(0xFF00F0FF).withValues(alpha: alpha * 0.30)
+            ..color = const Color(0xFF00F0FF).withValues(alpha: alpha * 0.22)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = strokeW * 4.0,
+            ..strokeWidth = strokeW * 3.4,
         );
-        canvas.drawCircle(
-          center,
-          r,
+        // 4 segmented golden astrolabe sweep arcs
+        final arcPaint = Paint()
+          ..color = theme.gold.withValues(alpha: alpha * 0.96)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeW * 1.35
+          ..strokeCap = StrokeCap.round;
+        for (int k = 0; k < 4; k++) {
+          final startA = rotA + k * (pi / 2);
+          canvas.drawArc(
+            Rect.fromCircle(center: center, radius: r),
+            startA,
+            pi * 0.34,
+            false,
+            arcPaint,
+          );
+        }
+        // Counter-rotating cyan octagram (two nested rotated squares)
+        final octPaint = Paint()
+          ..color = const Color(0xFF00F0FF).withValues(alpha: alpha * 0.82)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.25 * scale;
+        canvas.drawPath(_polygonPath(sx, sy, r * 0.78, 4, rotB), octPaint);
+        canvas.drawPath(
+          _polygonPath(sx, sy, r * 0.78, 4, rotB + pi / 4),
           Paint()
-            ..color = theme.gold.withValues(alpha: alpha * 0.96)
+            ..color = theme.gold.withValues(alpha: alpha * 0.62)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = strokeW * 1.35,
+            ..strokeWidth = 1.05 * scale,
         );
-        canvas.drawCircle(
-          center,
-          r * 0.72,
-          Paint()
-            ..color = const Color(0xFFA855F7).withValues(alpha: alpha * 0.85)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = strokeW * 1.0,
-        );
-        canvas.drawCircle(
-          center,
-          r * 0.46,
-          Paint()
-            ..color = Colors.white.withValues(alpha: alpha * 0.85)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = strokeW * 0.8,
-        );
-        for (int i = 0; i < 16; i++) {
-          final a = i * (2 * pi / 16) + engine.time * 1.1;
-          final inner = i.isEven ? 0.46 : 0.66;
-          final outer = i.isEven ? 1.28 : 1.06;
-          final p1 = Offset(sx + cos(a) * r * outer, sy + sin(a) * r * outer);
+        // 12 precision chronograph tick marks on the expanding ring
+        for (int i = 0; i < 12; i++) {
+          final a = rotA * 0.5 + i * (2 * pi / 12);
+          final isQ = i % 3 == 0;
           canvas.drawLine(
-            Offset(sx + cos(a) * r * inner, sy + sin(a) * r * inner),
-            p1,
+            Offset(sx + cos(a) * r * (isQ ? 0.82 : 0.90),
+                sy + sin(a) * r * (isQ ? 0.82 : 0.90)),
+            Offset(sx + cos(a) * r * (isQ ? 1.12 : 1.04),
+                sy + sin(a) * r * (isQ ? 1.12 : 1.04)),
             Paint()
-              ..color = (i % 4 == 0
-                      ? const Color(0xFF00F0FF)
-                      : (i.isEven ? theme.gold : Colors.white))
-                  .withValues(alpha: alpha * 0.94)
-              ..strokeWidth = (i.isEven ? 2.2 : 1.2) * scale
+              ..color = (isQ ? Colors.white : theme.gold)
+                  .withValues(alpha: alpha * (isQ ? 0.95 : 0.72))
+              ..strokeWidth = (isQ ? 1.8 : 1.0) * scale
               ..strokeCap = StrokeCap.round,
           );
-          if (i.isEven) {
-            canvas.drawCircle(
-              p1,
-              2.3 * scale,
-              Paint()
-                ..color = (i % 4 == 0 ? const Color(0xFF00F0FF) : Colors.white)
-                    .withValues(alpha: alpha * 0.92),
-            );
-          }
+        }
+        // 4 cardinal diamond compass arrowheads shooting outward
+        for (int k = 0; k < 4; k++) {
+          final a = rotA + k * (pi / 2) + pi * 0.17;
+          final tip = Offset(sx + cos(a) * r * 1.22, sy + sin(a) * r * 1.22);
+          canvas.drawPath(
+            _polygonPath(tip.dx, tip.dy, 4.2 * scale, 4, a),
+            Paint()..color = Colors.white.withValues(alpha: alpha * 0.95),
+          );
         }
         break;
       case ImpactStyleType.classicRing:
@@ -2485,58 +2492,70 @@ class GamePainter extends CustomPainter {
           }
           break;
         case TrailStyleType.quantumAurora:
+          // Zaman Yarığı: deep sapphire space-time tear flanked by parallel gold & cyan chronometer rails + tick ruler + floating clock rings
           final dx = s1.dx - s0.dx;
           final dy = s1.dy - s0.dy;
           final len = sqrt(dx * dx + dy * dy);
           final nx = len > 0.1 ? -dy / len : 0.0;
           final ny = len > 0.1 ? dx / len : 0.0;
-          final wv1 = sin(i * 0.8 + engine.time * 15.0) * 6.4 * t * scale;
-          final wv2 = cos(i * 0.8 + engine.time * 15.0) * 4.8 * t * scale;
-          final hue = (185.0 + sin(i * 0.35 + engine.time * 4.0) * 75.0) % 360;
-          final auroraCol = HSVColor.fromAHSV(1.0, hue, 0.82, 1.0).toColor();
-          // Wide prismatic aurora veil
+          final railGap = (3.4 + 3.6 * t) * scale;
+          // Deep sapphire space-time void core
           canvas.drawLine(
             s0,
             s1,
             Paint()
-              ..color = auroraCol.withValues(alpha: t * 0.32)
-              ..strokeWidth = w * 2.25
+              ..color = const Color(0xFF0B1330).withValues(alpha: t * 0.62)
+              ..strokeWidth = railGap * 1.9
               ..strokeCap = StrokeCap.round,
           );
-          // Dual counter-braided golden & cyan quantum strands
+          // Parallel 24K gold & electric cyan architectural rails
           canvas.drawLine(
-            Offset(s0.dx + nx * wv1, s0.dy + ny * wv1),
-            Offset(s1.dx - nx * wv1, s1.dy - ny * wv1),
+            Offset(s0.dx + nx * railGap, s0.dy + ny * railGap),
+            Offset(s1.dx + nx * railGap, s1.dy + ny * railGap),
             Paint()
-              ..color = theme.gold.withValues(alpha: t * 0.92)
-              ..strokeWidth = w * 0.58
+              ..color = theme.gold.withValues(alpha: t * 0.94)
+              ..strokeWidth = (1.6 * t + 0.6) * scale
               ..strokeCap = StrokeCap.round,
           );
           canvas.drawLine(
-            Offset(s0.dx + nx * wv2, s0.dy + ny * wv2),
-            Offset(s1.dx - nx * wv2, s1.dy - ny * wv2),
+            Offset(s0.dx - nx * railGap, s0.dy - ny * railGap),
+            Offset(s1.dx - nx * railGap, s1.dy - ny * railGap),
             Paint()
-              ..color = const Color(0xFF00F0FF).withValues(alpha: t * 0.85)
-              ..strokeWidth = w * 0.44
+              ..color = const Color(0xFF00F0FF).withValues(alpha: t * 0.88)
+              ..strokeWidth = (1.3 * t + 0.5) * scale
               ..strokeCap = StrokeCap.round,
           );
-          // Blazing white laser spine
-          canvas.drawLine(
-            s0,
-            s1,
-            Paint()
-              ..color = Colors.white.withValues(alpha: t * 0.96)
-              ..strokeWidth = w * 0.34
-              ..strokeCap = StrokeCap.round,
-          );
-          if (i % 3 == 0) {
-            final spX = s1.dx + nx * wv1 * 1.45;
-            final spY = s1.dy + ny * wv1 * 1.45;
-            canvas.drawPath(
-              _polygonPath(spX, spY, 3.0 * scale * t, 4, engine.time * 3.0),
+          // Perpendicular chronometer time-ruler ticks every 2nd segment
+          if (i % 2 == 0) {
+            final tickLen = railGap * 1.15;
+            canvas.drawLine(
+              Offset(s1.dx - nx * tickLen, s1.dy - ny * tickLen),
+              Offset(s1.dx + nx * tickLen, s1.dy + ny * tickLen),
               Paint()
-                ..color = (i.isEven ? Colors.white : theme.gold)
-                    .withValues(alpha: t * 0.95),
+                ..color = Colors.white.withValues(alpha: t * 0.62)
+                ..strokeWidth = 0.95 * scale,
+            );
+          }
+          // Floating miniature clockwork ring glyph every 5th segment
+          if (i % 5 == 0 && t > 0.25) {
+            final ringR = (4.2 * t + 1.5) * scale;
+            canvas.drawCircle(
+              s1,
+              ringR,
+              Paint()
+                ..color = theme.gold.withValues(alpha: t * 0.88)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.15 * scale,
+            );
+            final handA = engine.time * 4.5 + i;
+            canvas.drawLine(
+              s1,
+              Offset(s1.dx + cos(handA) * ringR * 0.85,
+                  s1.dy + sin(handA) * ringR * 0.85),
+              Paint()
+                ..color = const Color(0xFF00F0FF).withValues(alpha: t * 0.95)
+                ..strokeWidth = 1.1 * scale
+                ..strokeCap = StrokeCap.round,
             );
           }
           break;

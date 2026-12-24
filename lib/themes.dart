@@ -275,7 +275,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF2B7A78),
     danger: Color(0xFFE84855),
     gold: Color(0xFFCFA03F),
-    cost: 750,
+    cost: 450,
     atmosphere: ThemeAtmosphere.studio,
   ),
   GameTheme(
@@ -293,7 +293,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFC2593F),
     danger: Color(0xFFD92B3A),
     gold: Color(0xFFD99B26),
-    cost: 1400,
+    cost: 850,
     atmosphere: ThemeAtmosphere.studio,
   ),
   GameTheme(
@@ -311,7 +311,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF5686E8),
     danger: Color(0xFFE63946),
     gold: Color(0xFFD4A039),
-    cost: 2200,
+    cost: 1350,
     atmosphere: ThemeAtmosphere.grid,
   ),
   GameTheme(
@@ -329,7 +329,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFF08CAE),
     danger: Color(0xFFD92652),
     gold: Color(0xFFD9A14A),
-    cost: 3200,
+    cost: 1950,
     atmosphere: ThemeAtmosphere.petals,
   ),
   GameTheme(
@@ -347,7 +347,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFB388FF),
     danger: Color(0xFFE6376A),
     gold: Color(0xFFD6A43E),
-    cost: 4500,
+    cost: 2700,
     atmosphere: ThemeAtmosphere.grid,
   ),
   GameTheme(
@@ -365,7 +365,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFE05246),
     danger: Color(0xFFD91E36),
     gold: Color(0xFFDBA43B),
-    cost: 6200,
+    cost: 3600,
     atmosphere: ThemeAtmosphere.petals,
   ),
   GameTheme(
@@ -383,7 +383,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF2E86DE),
     danger: Color(0xFFE8415E),
     gold: Color(0xFFD9A638),
-    cost: 8200,
+    cost: 4800,
     atmosphere: ThemeAtmosphere.aurora,
   ),
   GameTheme(
@@ -401,7 +401,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFFE5B54F),
     danger: Color(0xFFD63232),
     gold: Color(0xFFE0A81E),
-    cost: 11000,
+    cost: 6400,
     atmosphere: ThemeAtmosphere.royalGold,
   ),
   GameTheme(
@@ -419,7 +419,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF6930C3),
     danger: Color(0xFFFF2E63),
     gold: Color(0xFFE5AE2B),
-    cost: 14500,
+    cost: 8500,
     atmosphere: ThemeAtmosphere.prism,
   ),
   GameTheme(
@@ -456,7 +456,7 @@ const List<GameTheme> gameThemes = [
     secondary: Color(0xFF7C3AED),
     danger: Color(0xFFE11D48),
     gold: Color(0xFFD99B16),
-    cost: 35000,
+    cost: 20000,
     atmosphere: ThemeAtmosphere.chronos,
     isMythic: true,
   ),

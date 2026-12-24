@@ -1066,46 +1066,64 @@ class _CosmeticPreviewPainter extends CustomPainter {
           break;
 
         case TrailStyleType.quantumAurora:
-          final wv1 = sin(i * 0.9 + ang * 3.8) * 5.2 * f;
-          final wv2 = cos(i * 0.9 + ang * 3.8) * 3.8 * f;
-          final hue = (185.0 + sin(i * 0.4 + ang * 2.0) * 75.0) % 360;
-          final auroraCol = HSVColor.fromAHSV(1.0, hue, 0.82, 1.0).toColor();
+          final dx = p1.dx - p0.dx;
+          final dy = p1.dy - p0.dy;
+          final len = sqrt(dx * dx + dy * dy);
+          final nx = len > 0.1 ? -dy / len : 0.0;
+          final ny = len > 0.1 ? dx / len : 0.0;
+          final railGap = 2.6 + 2.8 * f;
           canvas.drawLine(
             p0,
             p1,
             Paint()
-              ..color = auroraCol.withValues(alpha: 0.36 * f)
-              ..strokeWidth = w * 2.1
+              ..color = const Color(0xFF0B1330).withValues(alpha: 0.62 * f)
+              ..strokeWidth = railGap * 1.85
               ..strokeCap = StrokeCap.round,
           );
           canvas.drawLine(
-            Offset(p0.dx, p0.dy + wv1),
-            Offset(p1.dx, p1.dy - wv1),
+            Offset(p0.dx + nx * railGap, p0.dy + ny * railGap),
+            Offset(p1.dx + nx * railGap, p1.dy + ny * railGap),
             Paint()
-              ..color = theme.gold.withValues(alpha: 0.94 * f)
-              ..strokeWidth = w * 0.58
+              ..color = theme.gold.withValues(alpha: 0.95 * f)
+              ..strokeWidth = 1.5 * f + 0.5
               ..strokeCap = StrokeCap.round,
           );
           canvas.drawLine(
-            Offset(p0.dx, p0.dy + wv2),
-            Offset(p1.dx, p1.dy - wv2),
+            Offset(p0.dx - nx * railGap, p0.dy - ny * railGap),
+            Offset(p1.dx - nx * railGap, p1.dy - ny * railGap),
             Paint()
-              ..color = const Color(0xFF00F0FF).withValues(alpha: 0.88 * f)
-              ..strokeWidth = w * 0.44
+              ..color = const Color(0xFF00F0FF).withValues(alpha: 0.90 * f)
+              ..strokeWidth = 1.2 * f + 0.45
               ..strokeCap = StrokeCap.round,
           );
-          canvas.drawLine(
-            p0,
-            p1,
-            Paint()
-              ..color = Colors.white.withValues(alpha: 0.96 * f)
-              ..strokeWidth = w * 0.34
-              ..strokeCap = StrokeCap.round,
-          );
-          if (i % 3 == 0) {
-            canvas.drawPath(
-              _poly(p1.dx, p1.dy - wv1 * 1.35, 2.6, 4, ang),
-              Paint()..color = i.isEven ? Colors.white : theme.gold,
+          if (i % 2 == 0) {
+            canvas.drawLine(
+              Offset(p1.dx - nx * railGap * 1.1, p1.dy - ny * railGap * 1.1),
+              Offset(p1.dx + nx * railGap * 1.1, p1.dy + ny * railGap * 1.1),
+              Paint()
+                ..color = Colors.white.withValues(alpha: 0.65 * f)
+                ..strokeWidth = 0.9,
+            );
+          }
+          if (i % 4 == 0 && f > 0.3) {
+            final ringR = 3.2 * f + 1.4;
+            canvas.drawCircle(
+              p1,
+              ringR,
+              Paint()
+                ..color = theme.gold.withValues(alpha: 0.92 * f)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.1,
+            );
+            final ha = ang * 2.5 + i;
+            canvas.drawLine(
+              p1,
+              Offset(p1.dx + cos(ha) * ringR * 0.85,
+                  p1.dy + sin(ha) * ringR * 0.85),
+              Paint()
+                ..color = const Color(0xFF00F0FF)
+                ..strokeWidth = 1.0
+                ..strokeCap = StrokeCap.round,
             );
           }
           break;
@@ -1596,55 +1614,66 @@ class _CosmeticPreviewPainter extends CustomPainter {
         break;
 
       case ImpactStyleType.galacticNova:
+        final rotA = pLoop * 2.2;
+        final rotB = -pLoop * 1.6;
         canvas.drawCircle(
           center,
-          r * 0.96,
+          r * 0.94,
           Paint()
-            ..color = const Color(0xFF00F0FF).withValues(alpha: alpha * 0.42)
+            ..color = const Color(0xFF00F0FF).withValues(alpha: alpha * 0.28)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 5.4,
+            ..strokeWidth = 4.2,
         );
-        canvas.drawCircle(
-          center,
-          r * 0.90,
+        final arcPaint = Paint()
+          ..color = theme.gold.withValues(alpha: alpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round;
+        for (int k = 0; k < 4; k++) {
+          canvas.drawArc(
+            Rect.fromCircle(center: center, radius: r * 0.92),
+            rotA + k * (pi / 2),
+            pi * 0.34,
+            false,
+            arcPaint,
+          );
+        }
+        canvas.drawPath(
+          _poly(sx, sy, r * 0.72, 4, rotB),
           Paint()
-            ..color = theme.gold.withValues(alpha: alpha)
+            ..color = const Color(0xFF00F0FF).withValues(alpha: alpha * 0.88)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 2.2,
+            ..strokeWidth = 1.25,
         );
-        canvas.drawCircle(
-          center,
-          r * 0.64,
+        canvas.drawPath(
+          _poly(sx, sy, r * 0.72, 4, rotB + pi / 4),
           Paint()
-            ..color = const Color(0xFFA855F7).withValues(alpha: alpha * 0.9)
+            ..color = theme.gold.withValues(alpha: alpha * 0.68)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.6,
+            ..strokeWidth = 1.05,
         );
-        for (int i = 0; i < 16; i++) {
-          final a = i * (2 * pi / 16) + pLoop * 1.2;
-          final inner = i.isEven ? 0.46 : 0.66;
-          final outer = i.isEven ? 1.20 : 1.00;
-          final p1 = Offset(sx + cos(a) * r * outer, sy + sin(a) * r * outer);
+        for (int i = 0; i < 12; i++) {
+          final a = rotA * 0.5 + i * (2 * pi / 12);
+          final isQ = i % 3 == 0;
           canvas.drawLine(
-            Offset(sx + cos(a) * r * inner, sy + sin(a) * r * inner),
-            p1,
+            Offset(sx + cos(a) * r * (isQ ? 0.76 : 0.84),
+                sy + sin(a) * r * (isQ ? 0.76 : 0.84)),
+            Offset(sx + cos(a) * r * (isQ ? 1.05 : 0.96),
+                sy + sin(a) * r * (isQ ? 1.05 : 0.96)),
             Paint()
-              ..color = (i % 4 == 0
-                      ? const Color(0xFF00F0FF)
-                      : (i.isEven ? theme.gold : Colors.white))
-                  .withValues(alpha: alpha)
-              ..strokeWidth = i.isEven ? 2.0 : 1.1
+              ..color = (isQ ? Colors.white : theme.gold)
+                  .withValues(alpha: alpha * (isQ ? 0.95 : 0.75))
+              ..strokeWidth = isQ ? 1.6 : 0.95
               ..strokeCap = StrokeCap.round,
           );
-          if (i.isEven) {
-            canvas.drawCircle(
-              p1,
-              2.0,
-              Paint()
-                ..color = (i % 4 == 0 ? const Color(0xFF00F0FF) : Colors.white)
-                    .withValues(alpha: alpha),
-            );
-          }
+        }
+        for (int k = 0; k < 4; k++) {
+          final a = rotA + k * (pi / 2) + pi * 0.17;
+          final tip = Offset(sx + cos(a) * r * 1.12, sy + sin(a) * r * 1.12);
+          canvas.drawPath(
+            _poly(tip.dx, tip.dy, 3.6, 4, a),
+            Paint()..color = Colors.white.withValues(alpha: alpha),
+          );
         }
         break;
     }

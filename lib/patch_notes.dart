@@ -10,16 +10,23 @@ class PatchNote {
   });
 }
 
-const String kOrbelisVersion = 'v3.5.0';
+const String kOrbelisVersion = 'v3.5.1';
 
 const List<PatchNote> orbelisPatchNotes = [
+  PatchNote(
+    version: 'v3.5.1',
+    title: 'Kronos Seti Görsel Yenileme & Ekonomi İnce Ayarı',
+    changes: [
+      'Mitik Kronos setindeki kuyruk ("Zaman Yarığı": kronometre cetveli, paralel altın-camgöbeği raylar ve süzülen saat halkaları) ve efekt ("Kronos Mührü": dönen 4 usturlab yayı, sekizgen zaman çerçevesi ve 4 pusula oku) tamamen özgün tasarımla yenilendi.',
+      'Mağaza fiyatları daha dengeli bir ilerleme eğrisine çekildi.',
+    ],
+  ),
   PatchNote(
     version: 'v3.5.0',
     title: 'Mitik "Kronos Senfonisi" Seti & Ekonomi Güncellemesi',
     changes: [
-      'Yeni 5 parçalık ultra nadir MİTİK "Kronos Senfonisi" seti eklendi: Kozmik Kronos teması (dönen dev gök haritası arka planı), Zaman Çekirdeği küresi (çift 3B jiroskop halka), Kuantum Şafak izi (prizmatik aurora), Ebedi Saat Kulesi düğümü (canlı akrep-yelkovan) ve Galaktik Patlama efekti (16 yıldız mızrağı).',
+      'Yeni 5 parçalık ultra nadir MİTİK "Kronos Senfonisi" seti eklendi: Kozmik Kronos teması (dönen dev gök haritası arka planı), Zaman Çekirdeği küresi (çift 3B jiroskop halka), Zaman Yarığı izi, Ebedi Saat Kulesi düğümü (canlı akrep-yelkovan) ve Kronos Mührü efekti.',
       'Mağaza ekonomisi tüm bonus ödüller korunarak yeniden dengelendi.',
-      'Yeni promosyon kodları eklendi ve ORBELISVIP ödülü Mitik set dahil tüm mağazayı kapsayacak şekilde güncellendi.',
     ],
   ),
   PatchNote(
@@ -55,7 +62,6 @@ const List<PatchNote> orbelisPatchNotes = [
       'Yeni 5. Oyun Modu — Usta (Hardcore): Daha dar ve hızlı yörüngeler, sıkı lazerler, dirilme yok; karşılığında 2x puan ve 2x ♦.',
       'Dinamik Tur Unvanı: Oyun sonu ekranında ve paylaşılan PNG Skor Kartında oynayış tarzına göre özel unvan (Yerçekimi Bükücü, Lazer Avcısı, Kombo Makinesi vb.).',
       'İstatistikler ekranına son 10 oyunun puan grafiği (Sparkline) eklendi.',
-      'Yeni promosyon kodları eklendi (ORBELIS1000 ve Prestij Seti kodu).',
     ],
   ),
   PatchNote(
