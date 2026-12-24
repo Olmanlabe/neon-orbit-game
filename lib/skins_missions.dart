@@ -430,10 +430,39 @@ int computeMasteryXp({
       (totalGames * 15);
 }
 
-CosmicRank cosmicRankForXp(int xp) {
+/// Completing Tier 8 at 150,000 XP ascends to Yükseliş I, II, III... and cycles the 8 ranks again.
+const int kAscensionCycleXp = 150000;
+
+int cosmicAscensionLevel(int totalXp) {
+  if (totalXp < kAscensionCycleXp) return 0;
+  return totalXp ~/ kAscensionCycleXp;
+}
+
+int cosmicCycleXp(int totalXp) {
+  if (totalXp <= 0) return 0;
+  return totalXp % kAscensionCycleXp;
+}
+
+String romanNumeral(int n) {
+  if (n <= 0) return '';
+  const values = [100, 90, 50, 40, 10, 9, 5, 4, 1];
+  const symbols = ['C', 'XC', 'L', 'XL', 'X', 'IX', 'V', 'IV', 'I'];
+  var rem = n;
+  final buf = StringBuffer();
+  for (int i = 0; i < values.length; i++) {
+    while (rem >= values[i]) {
+      buf.write(symbols[i]);
+      rem -= values[i];
+    }
+  }
+  return buf.toString();
+}
+
+CosmicRank cosmicRankForXp(int totalXp) {
+  final cyc = cosmicCycleXp(totalXp);
   CosmicRank current = cosmicRanks.first;
   for (final r in cosmicRanks) {
-    if (xp >= r.minXp) {
+    if (cyc >= r.minXp) {
       current = r;
     } else {
       break;
@@ -442,21 +471,29 @@ CosmicRank cosmicRankForXp(int xp) {
   return current;
 }
 
-CosmicRank? nextCosmicRankForXp(int xp) {
+CosmicRank? nextCosmicRankForXp(int totalXp) {
+  final cyc = cosmicCycleXp(totalXp);
   for (final r in cosmicRanks) {
-    if (xp < r.minXp) return r;
+    if (cyc < r.minXp) return r;
   }
   return null;
 }
 
+String formatFullRankTitle(int totalXp) {
+  final rank = cosmicRankForXp(totalXp);
+  final asc = cosmicAscensionLevel(totalXp);
+  if (asc <= 0) return rank.title;
+  return 'Yükseliş ${romanNumeral(asc)} · ${rank.title}';
+}
+
 const Map<String, int> promoCodeRewards = {
-  'ORBELISVIP': 180000,
-  'ORBELIS50000': 50000,
-  'ORBELIS15000': 15000,
-  'ORBELIS5000': 5000,
-  'ORBELIS2500': 2500,
-  'ORBELIS1000': 1000,
-  'ORBELIS250': 250,
+  'ORBELISVIP': 175000,
+  'ORBELIS50000': 35000,
+  'ORBELIS15000': 12000,
+  'ORBELIS5000': 4000,
+  'ORBELIS2500': 2000,
+  'ORBELIS1000': 900,
+  'ORBELIS250': 450,
 };
 
 /// Secret one-time code that unlocks the entire 5-piece Prestige Mastery Set!

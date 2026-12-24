@@ -10,9 +10,19 @@ class PatchNote {
   });
 }
 
-const String kOrbelisVersion = 'v3.6.0';
+const String kOrbelisVersion = 'v3.6.5';
 
 const List<PatchNote> orbelisPatchNotes = [
+  PatchNote(
+    version: 'v3.6.5',
+    title: 'Kozmik Yükseliş (Prestij), Dev Göktaşı Hedefleme & Ekonomi İnce Ayarı',
+    changes: [
+      'Kozmik Yükseliş Sistemi: 8. kademeyi (150.000 XP) tamamlayınca "Yükseliş I, II, III..." mertebesine çıkıp rütbe merdivenini yeniden tırmanabilirsin; Yükseliş unvanı Ana Menü, İstatistikler ve Skor Kartında görünür.',
+      'Akıllı Göktaşı Hedefleme: Dev göktaşı artık bulunduğun yerin altına değil, doğrudan 2–3 düğüm ilerideki tırmanış yoluna nişan alarak gelir.',
+      'Dev Göktaşı Animasyon Yenilemesi: Çok daha büyük gövde, hareketli uyarı okları ve daralan hedef halkası, 3 katmanlı dalgalanan alev kuyruğu, çift süpersonik şok dalgası, dönen uydu taşları ve geçiş anında hafif ekran sarsıntısı eklendi.',
+      'Promosyon kod ödülleri güncel mağaza ekonomisine göre yeniden dengelendi.',
+    ],
+  ),
   PatchNote(
     version: 'v3.6.0',
     title: 'Tema Müzikleri, Görsel Kozmik Olaylar, Dev Göktaşı & Kozmik Rütbeler',

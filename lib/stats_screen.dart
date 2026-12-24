@@ -19,13 +19,16 @@ class StatsScreen extends StatelessWidget {
     final p = engine.profile;
     final m = p.currentMission;
     final prog = p.missionProgress.clamp(0, m.target);
-    final xp = engine.masteryXp;
+    final totalXp = engine.masteryXp;
+    final cycleXp = engine.cycleMasteryXp;
+    final ascLevel = engine.ascensionLevel;
+    final nextAscRoman = romanNumeral(ascLevel + 1);
     final currentRank = engine.currentCosmicRank;
     final nextRank = engine.nextCosmicRank;
-    final double rankProgress = nextRank == null
-        ? 1.0
-        : ((xp - currentRank.minXp) / (nextRank.minXp - currentRank.minXp))
-            .clamp(0.0, 1.0);
+    final int nextTargetXp = nextRank?.minXp ?? kAscensionCycleXp;
+    final double rankProgress = ((cycleXp - currentRank.minXp) /
+            (nextTargetXp - currentRank.minXp))
+        .clamp(0.0, 1.0);
 
     return Scaffold(
       backgroundColor: t.bgTop,
@@ -81,14 +84,42 @@ class StatsScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Cosmic Rank Hero Card
-                      Text(
-                        'Kozmik Rütbe',
-                        style: TextStyle(
-                          color: t.ink.withValues(alpha: 0.5),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      // Cosmic Rank & Ascension Hero Card
+                      Row(
+                        children: [
+                          Text(
+                            'Kozmik Rütbe',
+                            style: TextStyle(
+                              color: t.ink.withValues(alpha: 0.5),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (ascLevel > 0) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: t.gold.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: t.gold.withValues(alpha: 0.50),
+                                  width: 0.9,
+                                ),
+                              ),
+                              child: Text(
+                                '✦ YÜKSELİŞ ${romanNumeral(ascLevel)}',
+                                style: TextStyle(
+                                  color: t.gold,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Container(
@@ -166,7 +197,7 @@ class StatsScreen extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Text(
-                                    '$xp XP',
+                                    '$totalXp XP',
                                     style: TextStyle(
                                       color: Color(currentRank.accentHex),
                                       fontSize: 12,
@@ -184,7 +215,9 @@ class StatsScreen extends StatelessWidget {
                                 minHeight: 6,
                                 backgroundColor: t.ink.withValues(alpha: 0.08),
                                 valueColor: AlwaysStoppedAnimation(
-                                  Color(currentRank.accentHex),
+                                  nextRank == null
+                                      ? t.gold
+                                      : Color(currentRank.accentHex),
                                 ),
                               ),
                             ),
@@ -193,7 +226,7 @@ class StatsScreen extends StatelessWidget {
                               children: [
                                 Text(
                                   nextRank == null
-                                      ? 'En yüksek kozmik rütbeye ulaştın!'
+                                      ? 'Sonraki: ✦ Yükseliş $nextAscRoman'
                                       : 'Sonraki: ${nextRank.title}',
                                   style: TextStyle(
                                     color: t.ink.withValues(alpha: 0.62),
@@ -203,11 +236,11 @@ class StatsScreen extends StatelessWidget {
                                 ),
                                 const Spacer(),
                                 Text(
-                                  nextRank == null
-                                      ? 'MAX'
-                                      : '${nextRank.minXp - xp} XP kaldı',
+                                  '${nextTargetXp - cycleXp} XP kaldı',
                                   style: TextStyle(
-                                    color: Color(currentRank.accentHex),
+                                    color: nextRank == null
+                                        ? t.gold
+                                        : Color(currentRank.accentHex),
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -218,7 +251,7 @@ class StatsScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      // All 8 Cosmic Ranks Ladder
+                      // All 8 Cosmic Ranks Ladder + Ascension Cycle Milestone
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 10),
@@ -260,7 +293,7 @@ class StatsScreen extends StatelessWidget {
                               Builder(builder: (_) {
                                 final r = cosmicRanks[i];
                                 final isCurrent = r.tier == currentRank.tier;
-                                final isUnlocked = xp >= r.minXp;
+                                final isUnlocked = cycleXp >= r.minXp;
                                 final rc = Color(r.accentHex);
                                 return Container(
                                   margin: const EdgeInsets.symmetric(vertical: 3),
@@ -357,6 +390,38 @@ class StatsScreen extends StatelessWidget {
                                 );
                               }),
                             ],
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: t.gold.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: t.gold.withValues(alpha: 0.28),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.auto_awesome_rounded,
+                                    size: 16,
+                                    color: t.gold,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Yükseliş $nextAscRoman — 150.000 XP tamamlanınca kademe sıfırlanır ve Yükseliş artar',
+                                      style: TextStyle(
+                                        color: t.ink.withValues(alpha: 0.72),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),

@@ -1663,7 +1663,7 @@ class _GameScreenState extends State<GameScreen>
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  _engine.currentCosmicRank.title.toUpperCase(),
+                                  _engine.fullCosmicRankTitle.toUpperCase(),
                                   style: TextStyle(
                                     color: _theme.ink.withValues(alpha: 0.72),
                                     fontSize: 9.8,
@@ -1970,12 +1970,12 @@ class _GameScreenState extends State<GameScreen>
         modeLabel: _modeName(_engine.mode),
         isNewBest: _engine.isNewBest,
         runTitle: _engine.currentRunTitle,
-        rankTitle: _engine.currentCosmicRank.title,
+        rankTitle: _engine.fullCosmicRankTitle,
       );
       if (png != null) {
         await NativeBridge.shareScoreCard(
           png,
-          'Orbelis (${_modeName(_engine.mode)} · ${_engine.currentCosmicRank.title}): ${_engine.score} puan yaptım! Sen kaç yapabilirsin?',
+          'Orbelis (${_modeName(_engine.mode)} · ${_engine.fullCosmicRankTitle}): ${_engine.score} puan yaptım! Sen kaç yapabilirsin?',
         );
       }
     } finally {
@@ -2005,7 +2005,7 @@ class _GameScreenState extends State<GameScreen>
         modeLabel: modeLabel,
         isNewBest: _engine.lastRunIsNewBest,
         runTitle: _engine.lastRunTitle,
-        rankTitle: _engine.currentCosmicRank.title,
+        rankTitle: _engine.fullCosmicRankTitle,
       );
       if (png != null) {
         await NativeBridge.shareScoreCard(

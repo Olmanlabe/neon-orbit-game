@@ -44,8 +44,8 @@ class SpaceMeteor {
     required this.y,
     required this.vx,
     required this.vy,
-    this.radius = 23.0,
-    this.telegraphLeft = 1.05,
+    this.radius = 30.0,
+    this.telegraphLeft = 1.20,
     this.rotAngle = 0.0,
     this.destroyed = false,
   })  : startX = x,
@@ -573,6 +573,9 @@ class GameEngine {
 
   CosmicRank get currentCosmicRank => cosmicRankForXp(masteryXp);
   CosmicRank? get nextCosmicRank => nextCosmicRankForXp(masteryXp);
+  int get ascensionLevel => cosmicAscensionLevel(masteryXp);
+  int get cycleMasteryXp => cosmicCycleXp(masteryXp);
+  String get fullCosmicRankTitle => formatFullRankTitle(masteryXp);
 
   int altitudeLayerForY(double y) {
     int idx = 0;
@@ -2340,25 +2343,43 @@ class GameEngine {
       }
     }
 
-    // Deep-Space Meteor event (high altitude: score >= 1200 or camY >= 2400)
+    // Deep-Space Giant Meteor event (high altitude: score >= 1200 or camY >= 2400)
+    // Targets the elevation of 2-3 nodes ahead so it sweeps right across the player's climb path!
     if (!isTutorial &&
         mode != GameMode.zen &&
         (score >= 1200 || camY >= 2400.0)) {
       meteorSpawnCooldown -= dt;
       if (meteorSpawnCooldown <= 0) {
-        meteorSpawnCooldown = 7.0 + _rng.nextDouble() * 4.5;
+        meteorSpawnCooldown = 7.2 + _rng.nextDouble() * 4.5;
         final fromLeft = _rng.nextBool();
-        final sx = fromLeft ? -28.0 : logicalWidth + 28.0;
-        final sy = camY + 85.0 + _rng.nextDouble() * 190.0;
-        final speedX = (fromLeft ? 1.0 : -1.0) * (245.0 + _rng.nextDouble() * 80.0);
-        final speedY = -(72.0 + _rng.nextDouble() * 58.0);
+        final sx = fromLeft ? -38.0 : logicalWidth + 38.0;
+        final speedX =
+            (fromLeft ? 1.0 : -1.0) * (255.0 + _rng.nextDouble() * 85.0);
+        final speedY = -(64.0 + _rng.nextDouble() * 52.0);
+
+        // Find 2nd or 3rd node ahead of currentNode (or climb height ahead if flying)
+        final aheadOffset = 2 + _rng.nextInt(2); // 2 or 3 nodes ahead
+        final desiredIdx = currentNode.index + aheadOffset;
+        double targetY = max(camY, orbY) + 320.0 + _rng.nextDouble() * 140.0;
+        double targetX = logicalWidth * 0.5;
+        for (final n in nodes) {
+          if (!n.shattered && n.index == desiredIdx) {
+            targetY = n.y;
+            targetX = n.x;
+            break;
+          }
+        }
+        // Compute starting Y so the meteor crosses right through (targetX, targetY)
+        final tCross = ((targetX - sx) / speedX).abs().clamp(0.4, 1.8);
+        final sy = targetY - speedY * tCross;
+
         meteors.add(SpaceMeteor(
           x: sx,
           y: sy,
           vx: speedX,
           vy: speedY,
-          radius: 23.0,
-          telegraphLeft: 1.05,
+          radius: 30.0,
+          telegraphLeft: 1.20,
         ));
       }
     }
@@ -2371,7 +2392,11 @@ class GameEngine {
       }
       m.x += m.vx * dt;
       m.y += m.vy * dt;
-      m.rotAngle += dt * 3.6;
+      m.rotAngle += dt * 4.2;
+      // Subtle cinematic micro-rumble while the giant meteor roars across the viewport
+      if (m.x > -20 && m.x < logicalWidth + 20) {
+        shakeIntensity = max(shakeIntensity, 1.8);
+      }
       if (!isOrbiting) {
         final dx = orbX - m.x;
         final dy = orbY - m.y;

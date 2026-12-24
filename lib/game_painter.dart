@@ -2402,71 +2402,110 @@ class GamePainter extends CustomPainter {
     double Function(double) toScreenX,
     double Function(double) toScreenY,
   ) {
-    if (m.telegraphLeft > 0) {
-      // Dramatic wide pulsing danger corridor + edge warning chevron for the giant meteor
-      final pulse = 0.55 + 0.45 * sin(engine.time * 22.0);
-      final p0 = Offset(toScreenX(m.startX), toScreenY(m.startY));
-      final p1 = Offset(
-        toScreenX(m.startX + m.vx * 1.9),
-        toScreenY(m.startY + m.vy * 1.9),
-      );
-      // Translucent wide danger band matching the giant meteor's silhouette
-      canvas.drawLine(
-        p0,
-        p1,
-        Paint()
-          ..color = const Color(0xFFFF4D2D).withValues(alpha: 0.11 * pulse)
-          ..strokeWidth = m.radius * 1.75 * scale
-          ..strokeCap = StrokeCap.round,
-      );
-      // Crisp crimson-gold center trajectory laser line
-      canvas.drawLine(
-        p0,
-        p1,
-        Paint()
-          ..color = const Color(0xFFFF7A3D).withValues(alpha: 0.44 * pulse)
-          ..strokeWidth = 2.4 * scale
-          ..strokeCap = StrokeCap.round,
-      );
-      final edgeX = m.vx > 0
-          ? toScreenX(GameEngine.wallMargin + 18)
-          : toScreenX(GameEngine.logicalWidth - GameEngine.wallMargin - 18);
-      final edgePos = Offset(edgeX, p0.dy);
-      _drawSoftGlow(
-        canvas,
-        edgePos,
-        30 * scale,
-        const Color(0xFFFF4D2D),
-        0.55 * pulse,
-      );
-      // Outer pulsing ring + golden-crimson alert diamond
-      canvas.drawCircle(
-        edgePos,
-        13.0 * scale * (0.9 + 0.15 * pulse),
-        Paint()
-          ..color = const Color(0xFFFF6B35).withValues(alpha: 0.72 * pulse)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8 * scale,
-      );
-      canvas.drawPath(
-        _polygonPath(edgePos.dx, edgePos.dy, 9.0 * scale, 4, 0),
-        Paint()..color = const Color(0xFFFFD166).withValues(alpha: 0.95),
-      );
-      return;
-    }
-
-    // Active Giant Molten Deep-Space Asteroid
-    final pos = Offset(toScreenX(m.x), toScreenY(m.y));
-    final r = m.radius * scale;
     final spd = sqrt(m.vx * m.vx + m.vy * m.vy);
     final dirX = spd > 1 ? m.vx / spd : 1.0;
     final dirY = spd > 1 ? -m.vy / spd : 0.0; // screen Y is inverted from world Y
     final travelAngle = atan2(dirY, dirX);
+    final perpX = -dirY;
+    final perpY = dirX;
 
-    // 1. Wide multi-layer fiery plasma tail
+    if (m.telegraphLeft > 0) {
+      // Dramatic animated danger corridor with marching chevrons & closing lock-on ring
+      final pulse = 0.55 + 0.45 * sin(engine.time * 24.0);
+      final urgency = (1.0 - (m.telegraphLeft / 1.20)).clamp(0.0, 1.0);
+      final p0 = Offset(toScreenX(m.startX), toScreenY(m.startY));
+      final p1 = Offset(
+        toScreenX(m.startX + m.vx * 2.1),
+        toScreenY(m.startY + m.vy * 2.1),
+      );
+      // Wide translucent heat corridor showing exact giant asteroid width
+      canvas.drawLine(
+        p0,
+        p1,
+        Paint()
+          ..color = const Color(0xFFFF3B20).withValues(alpha: (0.09 + 0.09 * urgency) * pulse)
+          ..strokeWidth = m.radius * 2.0 * scale
+          ..strokeCap = StrokeCap.round,
+      );
+      // Twin crimson border rails of the danger corridor
+      final railHalf = m.radius * 0.96 * scale;
+      final railPaint = Paint()
+        ..color = const Color(0xFFFF6B35).withValues(alpha: 0.34 * pulse)
+        ..strokeWidth = 1.4 * scale;
+      canvas.drawLine(
+        Offset(p0.dx + perpX * railHalf, p0.dy + perpY * railHalf),
+        Offset(p1.dx + perpX * railHalf, p1.dy + perpY * railHalf),
+        railPaint,
+      );
+      canvas.drawLine(
+        Offset(p0.dx - perpX * railHalf, p0.dy - perpY * railHalf),
+        Offset(p1.dx - perpX * railHalf, p1.dy - perpY * railHalf),
+        railPaint,
+      );
+
+      // Animated marching chevron arrows flowing along the meteor's trajectory
+      final chevronPaint = Paint()
+        ..color = const Color(0xFFFFD166).withValues(alpha: (0.45 + 0.40 * urgency) * pulse)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4 * scale
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final totalDist = (p1 - p0).distance;
+      final spacing = 64.0 * scale;
+      final marchOffset = (engine.time * 185.0 * scale) % spacing;
+      for (double d = marchOffset; d < totalDist; d += spacing) {
+        final cx = p0.dx + dirX * d;
+        final cy = p0.dy + dirY * d;
+        final wing = 11.0 * scale;
+        final back = 9.0 * scale;
+        final path = Path()
+          ..moveTo(cx - dirX * back + perpX * wing, cy - dirY * back + perpY * wing)
+          ..lineTo(cx, cy)
+          ..lineTo(cx - dirX * back - perpX * wing, cy - dirY * back - perpY * wing);
+        canvas.drawPath(path, chevronPaint);
+      }
+
+      // Entry-edge impact beacon with shrinking lock-on countdown ring
+      final edgeX = m.vx > 0
+          ? toScreenX(GameEngine.wallMargin + 22)
+          : toScreenX(GameEngine.logicalWidth - GameEngine.wallMargin - 22);
+      final edgeT = m.vx.abs() > 1 ? ((edgeX - p0.dx) / (dirX * 1.0)) : 0.0;
+      final edgeY = p0.dy + dirY * edgeT;
+      final edgePos = Offset(edgeX, edgeY);
+      _drawSoftGlow(
+        canvas,
+        edgePos,
+        40 * scale,
+        const Color(0xFFFF3B20),
+        (0.45 + 0.30 * urgency) * pulse,
+      );
+      // Shrinking lock-on ring
+      final ringR = (30.0 - 16.0 * urgency) * scale;
+      canvas.drawCircle(
+        edgePos,
+        ringR,
+        Paint()
+          ..color = const Color(0xFFFF9F43).withValues(alpha: 0.85 * pulse)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4 * scale,
+      );
+      canvas.drawPath(
+        _polygonPath(edgePos.dx, edgePos.dy, 11.0 * scale, 4, engine.time * 4.0),
+        Paint()..color = const Color(0xFFFFE066).withValues(alpha: 0.96),
+      );
+      return;
+    }
+
+    // Active Massive Molten Deep-Space Asteroid
+    final pos = Offset(toScreenX(m.x), toScreenY(m.y));
+    final r = m.radius * scale;
+    final flicker = 0.88 + 0.12 * sin(engine.time * 28.0);
+
+    // 1. 3-Layer turbulent undulating plasma & fire wake (150*scale long!)
+    final waveOffset = sin(engine.time * 18.0) * r * 0.22;
     final outerTailEnd = Offset(
-      pos.dx - dirX * 92 * scale,
-      pos.dy - dirY * 92 * scale,
+      pos.dx - dirX * 155 * scale + perpX * waveOffset,
+      pos.dy - dirY * 155 * scale + perpY * waveOffset,
     );
     canvas.drawLine(
       outerTailEnd,
@@ -2475,75 +2514,141 @@ class GamePainter extends CustomPainter {
         ..shader = LinearGradient(
           colors: [
             Colors.transparent,
-            const Color(0xFFD9261C).withValues(alpha: 0.35),
-            const Color(0xFFFF6B2B).withValues(alpha: 0.75),
+            const Color(0xFF9E1946).withValues(alpha: 0.28),
+            const Color(0xFFE63928).withValues(alpha: 0.65),
           ],
         ).createShader(Rect.fromPoints(outerTailEnd, pos))
-        ..strokeWidth = r * 1.95
+        ..strokeWidth = r * 2.35 * flicker
         ..strokeCap = StrokeCap.round,
     );
-    final innerTailEnd = Offset(
-      pos.dx - dirX * 58 * scale,
-      pos.dy - dirY * 58 * scale,
+    final midTailEnd = Offset(
+      pos.dx - dirX * 112 * scale - perpX * waveOffset * 0.65,
+      pos.dy - dirY * 112 * scale - perpY * waveOffset * 0.65,
     );
     canvas.drawLine(
-      innerTailEnd,
+      midTailEnd,
       pos,
       Paint()
         ..shader = LinearGradient(
           colors: [
             Colors.transparent,
-            const Color(0xFFFF9F1C).withValues(alpha: 0.72),
-            const Color(0xFFFFF3B0).withValues(alpha: 0.95),
+            const Color(0xFFFF5E1A).withValues(alpha: 0.68),
+            const Color(0xFFFFB703).withValues(alpha: 0.92),
           ],
-        ).createShader(Rect.fromPoints(innerTailEnd, pos))
-        ..strokeWidth = r * 0.92
+        ).createShader(Rect.fromPoints(midTailEnd, pos))
+        ..strokeWidth = r * 1.48
+        ..strokeCap = StrokeCap.round,
+    );
+    final coreTailEnd = Offset(
+      pos.dx - dirX * 68 * scale,
+      pos.dy - dirY * 68 * scale,
+    );
+    canvas.drawLine(
+      coreTailEnd,
+      pos,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.transparent,
+            const Color(0xFFFFE066).withValues(alpha: 0.85),
+            Colors.white.withValues(alpha: 0.96),
+          ],
+        ).createShader(Rect.fromPoints(coreTailEnd, pos))
+        ..strokeWidth = r * 0.68
         ..strokeCap = StrokeCap.round,
     );
 
-    // 2. Trailing hot ember sparks
-    final perpX = -dirY;
-    final perpY = dirX;
-    for (int i = 0; i < 6; i++) {
-      final frac = ((engine.time * 4.5 + i * 0.19) % 1.0);
-      final dist = r * (1.2 + frac * 3.4);
-      final lat = sin(i * 2.3 + engine.time * 7.0) * r * 0.62;
+    // 2. 12 Animated trailing embers & tumbling molten rock debris chunks
+    for (int i = 0; i < 12; i++) {
+      final frac = ((engine.time * (3.6 + (i % 3) * 0.9) + i * 0.13) % 1.0);
+      final dist = r * (1.1 + frac * 4.5);
+      final lat = sin(i * 2.1 + engine.time * 8.5) * r * (0.45 + 0.55 * frac);
       final emberPos = Offset(
         pos.dx - dirX * dist + perpX * lat,
         pos.dy - dirY * dist + perpY * lat,
       );
-      final emberR = (2.8 - frac * 1.8) * scale;
-      if (emberR > 0.4) {
-        canvas.drawCircle(
-          emberPos,
-          emberR,
-          Paint()
-            ..color = Color.lerp(
-              const Color(0xFFFFE066),
-              const Color(0xFFFF4D2D),
-              frac,
-            )!
-                .withValues(alpha: (1.0 - frac) * 0.9),
-        );
+      final emberR = ((i % 3 == 0 ? 4.4 : 2.9) - frac * 2.1) * scale;
+      if (emberR > 0.45) {
+        if (i % 3 == 0) {
+          // Tumbling glowing rock debris diamond
+          canvas.drawPath(
+            _polygonPath(
+              emberPos.dx,
+              emberPos.dy,
+              emberR,
+              5,
+              m.rotAngle * 1.6 + i,
+            ),
+            Paint()
+              ..color = Color.lerp(
+                const Color(0xFFFFB703),
+                const Color(0xFF5A1812),
+                frac,
+              )!
+                  .withValues(alpha: (1.0 - frac) * 0.92),
+          );
+        } else {
+          canvas.drawCircle(
+            emberPos,
+            emberR,
+            Paint()
+              ..color = Color.lerp(
+                const Color(0xFFFFF3B0),
+                const Color(0xFFFF3B20),
+                frac,
+              )!
+                  .withValues(alpha: (1.0 - frac) * 0.94),
+          );
+        }
       }
     }
 
-    // 3. Intense radiant heat aura + leading plasma shock bow-wave arc
-    _drawSoftGlow(canvas, pos, r * 2.45, const Color(0xFFFF4D2D), 0.48);
+    // 3. Intense radiant heat halo + double supersonic Mach shockwave bow-waves
+    _drawSoftGlow(canvas, pos, r * 2.85 * flicker, const Color(0xFFFF4520), 0.52);
+    _drawSoftGlow(canvas, pos, r * 1.65, const Color(0xFFFFB703), 0.38);
+    // Outer Mach shock cone
     canvas.drawArc(
-      Rect.fromCircle(center: pos, radius: r * 1.24),
-      travelAngle - 0.95,
-      1.90,
+      Rect.fromCircle(center: pos, radius: r * (1.42 + 0.06 * sin(engine.time * 22.0))),
+      travelAngle - 1.05,
+      2.10,
       false,
       Paint()
-        ..color = const Color(0xFFFFF3B0).withValues(alpha: 0.82)
+        ..color = const Color(0xFFFF9F43).withValues(alpha: 0.58)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2 * scale
+        ..strokeWidth = 2.6 * scale
+        ..strokeCap = StrokeCap.round,
+    );
+    // Inner incandescent plasma shockwave
+    canvas.drawArc(
+      Rect.fromCircle(center: pos, radius: r * 1.20),
+      travelAngle - 0.92,
+      1.84,
+      false,
+      Paint()
+        ..color = const Color(0xFFFFF8D6).withValues(alpha: 0.92)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.8 * scale
         ..strokeCap = StrokeCap.round,
     );
 
-    // 4. Rotating 9-vertex jagged obsidian-basalt asteroid body
-    const jagged = [1.04, 0.84, 1.08, 0.88, 1.02, 0.82, 1.06, 0.90, 0.98];
+    // 4. 2 Orbiting superheated satellite rock fragments circling the giant asteroid
+    for (int s = 0; s < 2; s++) {
+      final satAng = -m.rotAngle * 1.45 + s * pi;
+      final satPos = Offset(
+        pos.dx + cos(satAng) * r * 1.32,
+        pos.dy + sin(satAng) * r * 1.32,
+      );
+      canvas.drawPath(
+        _polygonPath(satPos.dx, satPos.dy, 4.6 * scale, 5, m.rotAngle * 2.2),
+        Paint()..color = const Color(0xFFFFB74D),
+      );
+    }
+
+    // 5. Massive rotating 12-vertex jagged obsidian-basalt asteroid body
+    const jagged = [
+      1.06, 0.84, 1.10, 0.88, 1.03, 0.80,
+      1.08, 0.90, 1.04, 0.82, 1.09, 0.87,
+    ];
     final bodyPath = Path();
     for (int i = 0; i < jagged.length; i++) {
       final ang = m.rotAngle + i * (2 * pi / jagged.length);
@@ -2558,53 +2663,60 @@ class GamePainter extends CustomPainter {
     }
     bodyPath.close();
 
-    // Dark volcanic basalt shell with fiery gradient toward leading edge
-    final leadBias = Alignment(dirX * 0.6, dirY * 0.6);
+    // Volcanic basalt shell with fiery gradient biased toward leading impact edge
+    final leadBias = Alignment(dirX * 0.65, dirY * 0.65);
     canvas.drawPath(
       bodyPath,
       Paint()
         ..shader = RadialGradient(
           center: leadBias,
-          radius: 1.05,
+          radius: 1.08,
           colors: const [
-            Color(0xFFFFB74D),
-            Color(0xFF7A1C12),
-            Color(0xFF231416),
+            Color(0xFFFFD166),
+            Color(0xFF9A1F12),
+            Color(0xFF1D0F13),
           ],
-          stops: const [0.0, 0.48, 1.0],
-        ).createShader(Rect.fromCircle(center: pos, radius: r * 1.1)),
+          stops: const [0.0, 0.46, 1.0],
+        ).createShader(Rect.fromCircle(center: pos, radius: r * 1.15)),
     );
 
-    // Glowing molten magma fissures radiating from core
+    // Pulsing 6-branch molten magma vein network
+    final lavaPulse = 0.72 + 0.28 * sin(engine.time * 14.0);
     final crackPaint = Paint()
-      ..color = const Color(0xFFFFC857).withValues(alpha: 0.88)
-      ..strokeWidth = 1.9 * scale
+      ..color = const Color(0xFFFFD166).withValues(alpha: 0.92 * lavaPulse)
+      ..strokeWidth = 2.2 * scale
       ..strokeCap = StrokeCap.round;
-    for (int c = 0; c < 4; c++) {
-      final ang = m.rotAngle + c * (pi / 2) + 0.35;
-      canvas.drawLine(
-        pos,
-        Offset(pos.dx + cos(ang) * r * 0.72, pos.dy + sin(ang) * r * 0.72),
-        crackPaint,
+    for (int c = 0; c < 6; c++) {
+      final ang = m.rotAngle + c * (pi / 3) + 0.25;
+      final mid = Offset(
+        pos.dx + cos(ang) * r * 0.46,
+        pos.dy + sin(ang) * r * 0.46,
       );
+      final tip = Offset(
+        pos.dx + cos(ang + 0.22) * r * 0.82,
+        pos.dy + sin(ang + 0.22) * r * 0.82,
+      );
+      canvas.drawLine(pos, mid, crackPaint);
+      canvas.drawLine(mid, tip, crackPaint);
     }
-    // Incandescent molten core heart
+
+    // Blazing white-hot molten core heart
     canvas.drawCircle(
       pos,
-      r * 0.30,
+      r * 0.34,
       Paint()
         ..shader = const RadialGradient(
-          colors: [Colors.white, Color(0xFFFFD166), Color(0xFFFF5722)],
-        ).createShader(Rect.fromCircle(center: pos, radius: r * 0.30)),
+          colors: [Colors.white, Color(0xFFFFE066), Color(0xFFFF4500)],
+        ).createShader(Rect.fromCircle(center: pos, radius: r * 0.34)),
     );
 
-    // Superheated glowing asteroid rim
+    // Superheated molten rim
     canvas.drawPath(
       bodyPath,
       Paint()
-        ..color = const Color(0xFFFF9F43).withValues(alpha: 0.85)
+        ..color = const Color(0xFFFFB74D).withValues(alpha: 0.92)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8 * scale,
+        ..strokeWidth = 2.2 * scale,
     );
   }
 

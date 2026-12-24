@@ -295,7 +295,7 @@ void main() {
     expect(gameThemes.first.audioProfile, 'studio');
   });
 
-  test('CosmicRank 8-tier progression computes mastery XP & rank transitions', () {
+  test('CosmicRank 8-tier progression & 150k XP Kozmik Yükseliş cycle', () {
     expect(cosmicRanks.length, 8);
     expect(cosmicRankForXp(0).tier, 1);
     expect(nextCosmicRankForXp(0)?.tier, 2);
@@ -303,6 +303,15 @@ void main() {
     expect(cosmicRankForXp(60000).tier, 7);
     expect(cosmicRankForXp(120000).tier, 8);
     expect(nextCosmicRankForXp(120000), isNull);
+    expect(cosmicAscensionLevel(120000), 0);
+
+    // Crossing 150,000 XP ascends to Yükseliş I and resets to Tier 1!
+    expect(cosmicAscensionLevel(150000), 1);
+    expect(cosmicRankForXp(150000).tier, 1);
+    expect(formatFullRankTitle(150000), 'Yükseliş I · Yörünge Çırağı');
+    expect(cosmicAscensionLevel(315000), 2);
+    expect(cosmicRankForXp(315000).tier, 4); // 15,000 cycle XP -> Sapan Ustası
+    expect(formatFullRankTitle(315000), 'Yükseliş II · Sapan Ustası');
 
     final xp = computeMasteryXp(
       bestScore: 10000,
@@ -317,7 +326,7 @@ void main() {
     expect(cosmicRankForXp(xp).tier, 5); // Lazer Avcısı (20000+)
   });
 
-  test('Giant SpaceMeteor has radius 23.0 and rotates while active', () {
+  test('Giant SpaceMeteor has radius 30.0 and rotates while active', () {
     final engine = GameEngine();
     final theme = gameThemes.first.resolved(false);
     engine.startGame();
@@ -328,11 +337,11 @@ void main() {
       vy: 0,
       telegraphLeft: 0.0,
     );
-    expect(meteor.radius, 23.0);
+    expect(meteor.radius, 30.0);
     engine.meteors.add(meteor);
     engine.update(0.05, theme);
     engine.update(0.05, theme);
-    expect(meteor.rotAngle, greaterThan(0.3));
+    expect(meteor.rotAngle, greaterThan(0.35));
     expect(meteor.x, greaterThan(70));
   });
 
