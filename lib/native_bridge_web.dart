@@ -19,6 +19,9 @@ external void _jsStopMusic();
 @JS('OrbelisWeb.setMusicIntensity')
 external void _jsSetMusicIntensity(JSNumber level);
 
+@JS('OrbelisWeb.setAudioProfile')
+external void _jsSetAudioProfile(JSString profile);
+
 @JS('OrbelisWeb.shareScoreCard')
 external JSPromise<JSBoolean> _jsShareScoreCard(
   JSUint8Array bytes,
@@ -93,6 +96,12 @@ void stopMusic() {
 void setMusicIntensity(int level) {
   try {
     _jsSetMusicIntensity(level.toJS);
+  } catch (_) {}
+}
+
+void setAudioProfile(String profile) {
+  try {
+    _jsSetAudioProfile(profile.toJS);
   } catch (_) {}
 }
 

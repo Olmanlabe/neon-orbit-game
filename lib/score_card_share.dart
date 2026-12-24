@@ -14,6 +14,7 @@ Future<Uint8List?> renderOrbelisScoreCard({
   required String modeLabel,
   required bool isNewBest,
   String? runTitle,
+  String? rankTitle,
 }) async {
   const double w = 1080;
   const double h = 1350;
@@ -116,14 +117,17 @@ Future<Uint8List?> renderOrbelisScoreCard({
       letterSpacing: 16,
     ),
   );
+  final headerSub = (rankTitle != null && rankTitle.isNotEmpty)
+      ? '${modeLabel.toUpperCase()}  ·  ${rankTitle.toUpperCase()}'
+      : modeLabel.toUpperCase();
   drawCenteredText(
-    modeLabel.toUpperCase(),
+    headerSub,
     222,
     TextStyle(
       color: theme.ink.withValues(alpha: 0.52),
-      fontSize: 26,
+      fontSize: 24,
       fontWeight: FontWeight.w700,
-      letterSpacing: 6,
+      letterSpacing: 5,
     ),
   );
 

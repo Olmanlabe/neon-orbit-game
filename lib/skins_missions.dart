@@ -337,6 +337,118 @@ const List<MasteryBadge> masteryBadges = [
   ),
 ];
 
+class CosmicRank {
+  final int tier;
+  final String title;
+  final String subtitle;
+  final int minXp;
+  final int accentHex;
+
+  const CosmicRank({
+    required this.tier,
+    required this.title,
+    required this.subtitle,
+    required this.minXp,
+    required this.accentHex,
+  });
+}
+
+const List<CosmicRank> cosmicRanks = [
+  CosmicRank(
+    tier: 1,
+    title: 'Yörünge Çırağı',
+    subtitle: 'İlk fırlatış ve temel yörünge dengesi',
+    minXp: 0,
+    accentHex: 0xFF94A3B8,
+  ),
+  CosmicRank(
+    tier: 2,
+    title: 'Gök Gezgini',
+    subtitle: 'Atmosferi aşan kararlı tırmanıcı',
+    minXp: 1500,
+    accentHex: 0xFF38BDF8,
+  ),
+  CosmicRank(
+    tier: 3,
+    title: 'Yörünge Pilotu',
+    subtitle: 'Kombo zinciri ve temiz açı kontrolü',
+    minXp: 4500,
+    accentHex: 0xFF10B981,
+  ),
+  CosmicRank(
+    tier: 4,
+    title: 'Sapan Ustası',
+    subtitle: 'Ters kare yerçekimi ve akrobasi uzmanı',
+    minXp: 10000,
+    accentHex: 0xFF8B5CF6,
+  ),
+  CosmicRank(
+    tier: 5,
+    title: 'Lazer Avcısı',
+    subtitle: 'Aşırı Yük ile engelleri aşan seçkin pilot',
+    minXp: 20000,
+    accentHex: 0xFFF43F5E,
+  ),
+  CosmicRank(
+    tier: 6,
+    title: 'Yıldız Mimarı',
+    subtitle: 'Derin uzay ve Usta modunun hakimi',
+    minXp: 36000,
+    accentHex: 0xFFF59E0B,
+  ),
+  CosmicRank(
+    tier: 7,
+    title: 'Kronos Lordu',
+    subtitle: 'Zaman ve momentumun efsanevi efendisi',
+    minXp: 60000,
+    accentHex: 0xFF00D4FF,
+  ),
+  CosmicRank(
+    tier: 8,
+    title: 'Tekillik Hükümdarı',
+    subtitle: 'Orbelis evreninin en yüksek mertebesi',
+    minXp: 100000,
+    accentHex: 0xFFFFD75E,
+  ),
+];
+
+int computeMasteryXp({
+  required int bestScore,
+  required int hardcoreBest,
+  required int allTimeMaxCombo,
+  required int totalSlingshots,
+  required int totalShieldsSmashed,
+  required int unlockedBadgesCount,
+  required int totalGames,
+}) {
+  return bestScore +
+      (hardcoreBest * 2) +
+      (allTimeMaxCombo * 120) +
+      (totalSlingshots * 80) +
+      (totalShieldsSmashed * 45) +
+      (unlockedBadgesCount * 400) +
+      (totalGames * 15);
+}
+
+CosmicRank cosmicRankForXp(int xp) {
+  CosmicRank current = cosmicRanks.first;
+  for (final r in cosmicRanks) {
+    if (xp >= r.minXp) {
+      current = r;
+    } else {
+      break;
+    }
+  }
+  return current;
+}
+
+CosmicRank? nextCosmicRankForXp(int xp) {
+  for (final r in cosmicRanks) {
+    if (xp < r.minXp) return r;
+  }
+  return null;
+}
+
 const Map<String, int> promoCodeRewards = {
   'ORBELISVIP': 180000,
   'ORBELIS50000': 50000,

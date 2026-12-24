@@ -19,6 +19,13 @@ class StatsScreen extends StatelessWidget {
     final p = engine.profile;
     final m = p.currentMission;
     final prog = p.missionProgress.clamp(0, m.target);
+    final xp = engine.masteryXp;
+    final currentRank = engine.currentCosmicRank;
+    final nextRank = engine.nextCosmicRank;
+    final double rankProgress = nextRank == null
+        ? 1.0
+        : ((xp - currentRank.minXp) / (nextRank.minXp - currentRank.minXp))
+            .clamp(0.0, 1.0);
 
     return Scaffold(
       backgroundColor: t.bgTop,
@@ -74,6 +81,286 @@ class StatsScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Cosmic Rank Hero Card
+                      Text(
+                        'Kozmik Rütbe',
+                        style: TextStyle(
+                          color: t.ink.withValues(alpha: 0.5),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: t.surface.withValues(alpha: 0.88),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: Color(currentRank.accentHex)
+                                .withValues(alpha: 0.42),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 46,
+                                  height: 46,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Color(currentRank.accentHex)
+                                        .withValues(alpha: 0.16),
+                                    border: Border.all(
+                                      color: Color(currentRank.accentHex)
+                                          .withValues(alpha: 0.70),
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    '${currentRank.tier}',
+                                    style: TextStyle(
+                                      color: Color(currentRank.accentHex),
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        currentRank.title,
+                                        style: TextStyle(
+                                          color: t.ink,
+                                          fontSize: 16.5,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: -0.2,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        currentRank.subtitle,
+                                        style: TextStyle(
+                                          color: t.ink.withValues(alpha: 0.58),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: Color(currentRank.accentHex)
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '$xp XP',
+                                    style: TextStyle(
+                                      color: Color(currentRank.accentHex),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: rankProgress,
+                                minHeight: 6,
+                                backgroundColor: t.ink.withValues(alpha: 0.08),
+                                valueColor: AlwaysStoppedAnimation(
+                                  Color(currentRank.accentHex),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Text(
+                                  nextRank == null
+                                      ? 'En yüksek kozmik rütbeye ulaştın!'
+                                      : 'Sonraki: ${nextRank.title}',
+                                  style: TextStyle(
+                                    color: t.ink.withValues(alpha: 0.62),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  nextRank == null
+                                      ? 'MAX'
+                                      : '${nextRank.minXp - xp} XP kaldı',
+                                  style: TextStyle(
+                                    color: Color(currentRank.accentHex),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      // All 8 Cosmic Ranks Ladder
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: t.surface.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: t.ink.withValues(alpha: 0.08),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    'Tüm Rütbeler (${cosmicRanks.length} Kademe)',
+                                    style: TextStyle(
+                                      color: t.ink.withValues(alpha: 0.55),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    'Skor · Kombo · Sapan · Rozet XP',
+                                    style: TextStyle(
+                                      color: t.ink.withValues(alpha: 0.38),
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            for (int i = 0; i < cosmicRanks.length; i++) ...[
+                              Builder(builder: (_) {
+                                final r = cosmicRanks[i];
+                                final isCurrent = r.tier == currentRank.tier;
+                                final isUnlocked = xp >= r.minXp;
+                                final rc = Color(r.accentHex);
+                                return Container(
+                                  margin: const EdgeInsets.symmetric(vertical: 3),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: isCurrent
+                                        ? rc.withValues(alpha: 0.13)
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: isCurrent
+                                        ? Border.all(
+                                            color: rc.withValues(alpha: 0.45),
+                                            width: 1.0,
+                                          )
+                                        : null,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 24,
+                                        height: 24,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: isUnlocked
+                                              ? rc.withValues(alpha: 0.22)
+                                              : t.ink.withValues(alpha: 0.06),
+                                          border: Border.all(
+                                            color: isUnlocked
+                                                ? rc.withValues(alpha: 0.72)
+                                                : t.ink.withValues(alpha: 0.16),
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          '${r.tier}',
+                                          style: TextStyle(
+                                            color: isUnlocked
+                                                ? rc
+                                                : t.ink.withValues(alpha: 0.36),
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          r.title,
+                                          style: TextStyle(
+                                            color: isUnlocked
+                                                ? t.ink
+                                                : t.ink.withValues(alpha: 0.42),
+                                            fontSize: 13,
+                                            fontWeight: isCurrent
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                      if (isCurrent)
+                                        Container(
+                                          margin:
+                                              const EdgeInsets.only(right: 8),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: rc.withValues(alpha: 0.20),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            'SEN',
+                                            style: TextStyle(
+                                              color: rc,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 0.8,
+                                            ),
+                                          ),
+                                        ),
+                                      Text(
+                                        '${r.minXp} XP',
+                                        style: TextStyle(
+                                          color: isUnlocked
+                                              ? t.ink.withValues(alpha: 0.65)
+                                              : t.ink.withValues(alpha: 0.34),
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
                       // Active Mission section
                       Text(
                         'Aktif Görev',

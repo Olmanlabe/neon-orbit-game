@@ -76,6 +76,12 @@ void setMusicIntensity(int level) {
       .catchError((_) {});
 }
 
+void setAudioProfile(String profile) {
+  _channel
+      .invokeMethod('setAudioProfile', {'profile': profile})
+      .catchError((_) {});
+}
+
 Future<bool> shareScoreCard(Uint8List pngBytes, String text) async {
   try {
     final res = await _channel.invokeMethod<bool>('shareScoreCard', {

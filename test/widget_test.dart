@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:neon_orbit/game_engine.dart';
+import 'package:neon_orbit/skins_missions.dart';
 import 'package:neon_orbit/themes.dart';
 
 void main() {
@@ -211,6 +212,7 @@ void main() {
       vy: 0,
       telegraphLeft: 0.0,
     ));
+    engine.shards.clear();
     final shardsBefore = engine.totalShards;
     engine.update(0.016, theme);
     expect(engine.state, GameState.playing);
@@ -282,5 +284,73 @@ void main() {
     expect(engine.portalGraceTime, greaterThan(0.5));
     expect(sqrt(engine.orbVx * engine.orbVx + engine.orbVy * engine.orbVy),
         greaterThan(650));
+  });
+
+  test('Theme audioProfile maps Mythic/Prestige/Royal/Studio accurately', () {
+    final byId = {for (final t in gameThemes) t.id: t};
+    expect(byId['cosmic_chronos']!.audioProfile, 'chronos');
+    expect(byId['sovereign_eclipse']!.audioProfile, 'eclipse');
+    expect(byId['imperial_gold']!.audioProfile, 'royal');
+    expect(byId['cosmic_prism']!.audioProfile, 'royal');
+    expect(gameThemes.first.audioProfile, 'studio');
+  });
+
+  test('CosmicRank 8-tier progression computes mastery XP & rank transitions', () {
+    expect(cosmicRanks.length, 8);
+    expect(cosmicRankForXp(0).tier, 1);
+    expect(nextCosmicRankForXp(0)?.tier, 2);
+    expect(cosmicRankForXp(1500).tier, 2);
+    expect(cosmicRankForXp(60000).tier, 7);
+    expect(cosmicRankForXp(120000).tier, 8);
+    expect(nextCosmicRankForXp(120000), isNull);
+
+    final xp = computeMasteryXp(
+      bestScore: 10000,
+      hardcoreBest: 2500,
+      allTimeMaxCombo: 15,
+      totalSlingshots: 20,
+      totalShieldsSmashed: 10,
+      unlockedBadgesCount: 5,
+      totalGames: 40,
+    );
+    expect(xp, 10000 + 5000 + 1800 + 1600 + 450 + 2000 + 600);
+    expect(cosmicRankForXp(xp).tier, 5); // Lazer Avcısı (20000+)
+  });
+
+  test('Giant SpaceMeteor has radius 23.0 and rotates while active', () {
+    final engine = GameEngine();
+    final theme = gameThemes.first.resolved(false);
+    engine.startGame();
+    final meteor = SpaceMeteor(
+      x: 50,
+      y: 600,
+      vx: 260,
+      vy: 0,
+      telegraphLeft: 0.0,
+    );
+    expect(meteor.radius, 23.0);
+    engine.meteors.add(meteor);
+    engine.update(0.05, theme);
+    engine.update(0.05, theme);
+    expect(meteor.rotAngle, greaterThan(0.3));
+    expect(meteor.x, greaterThan(70));
+  });
+
+  test('Purely visual Cosmic Events trigger smoothly without altering orb physics', () {
+    final engine = GameEngine();
+    final theme = gameThemes.first.resolved(false);
+    engine.startGame();
+    engine.visualEventCooldown = 0.04;
+    final startX = engine.orbX;
+    final startY = engine.orbY;
+    engine.update(0.05, theme);
+    engine.update(0.05, theme);
+    expect(engine.activeVisualEvent, isNot(VisualCosmicEvent.none));
+    expect(engine.visualEventLabel, isNotEmpty);
+    expect(engine.visualEventBannerTimer, greaterThan(0.0));
+    // Orbiting orb remains safely on its node
+    expect((engine.orbX - startX).abs(), lessThan(80));
+    expect((engine.orbY - startY).abs(), lessThan(80));
+    expect(engine.state, GameState.playing);
   });
 }

@@ -43,6 +43,14 @@ class GameTheme {
     this.isMythic = false,
   });
 
+  /// Theme-specific audio & music profile (only theme changes audio, never other cosmetics).
+  String get audioProfile {
+    if (id == 'cosmic_chronos') return 'chronos';
+    if (id == 'sovereign_eclipse') return 'eclipse';
+    if (id == 'imperial_gold' || id == 'cosmic_prism') return 'royal';
+    return 'studio';
+  }
+
   /// Returns either the light or dark tactile edition of this palette for free.
   GameTheme resolved(bool darkMode) {
     if (!darkMode) return this;

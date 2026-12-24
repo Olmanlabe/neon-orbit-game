@@ -10,9 +10,20 @@ class PatchNote {
   });
 }
 
-const String kOrbelisVersion = 'v3.5.1';
+const String kOrbelisVersion = 'v3.6.0';
 
 const List<PatchNote> orbelisPatchNotes = [
+  PatchNote(
+    version: 'v3.6.0',
+    title: 'Tema Müzikleri, Görsel Kozmik Olaylar, Dev Göktaşı & Kozmik Rütbeler',
+    changes: [
+      'Temaya Özel Ses & Müzik Profilleri: Üst düzey temalar (İmparatorluk Altını, Kozmik Prizma, Yıldız İmparatoru ve özellikle Mitik Kozmik Kronos) artık kendi özel müzik armonisi ve ses dokusuyla çalar; seslerin yarıda kesilmemesi için yumuşak sönümleme ve sessizlik tamponu eklendi.',
+      'Nefes Ritmi (Altın Akış Koridoru): Yoğun dalgalar arasında her 12 düğümde bir 3 temiz, lazersiz ritim düğümü açılarak kombo toplama ve akış hissi güçlendirildi.',
+      'Dev Erimiş Göktaşı: Yüksek irtifadaki göktaşı çok daha büyük, hızlı ve kaçması zor hale getirildi; dönen lav çatlaklı gövde, plazma şok yayı ve çok katmanlı ateş kuyruğuyla yenilendi.',
+      'Görsel Kozmik Etkinlikler: Oynanışa dokunmadan gökyüzünde zaman zaman Güneş Tutulması, Yıldız Yağmuru ve Kuzey Işıkları şölenleri belirir.',
+      '8 Kademeli Kozmik Rütbe Sistemi: Skor, kombo, yerçekimi sapanı, kırılan kalkan ve rozetlerle yükselen kalıcı rütbe sistemi Ana Menü, İstatistikler (tüm 8 kademe listesi) ve Skor Kartına eklendi.',
+    ],
+  ),
   PatchNote(
     version: 'v3.5.1',
     title: 'Kronos Seti Görsel Yenileme & Ekonomi İnce Ayarı',

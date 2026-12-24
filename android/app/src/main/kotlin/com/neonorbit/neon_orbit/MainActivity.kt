@@ -27,6 +27,9 @@ class MainActivity : FlutterActivity() {
     private val musicPlaying = AtomicBoolean(false)
     // 0 = calm bass, 1 = bass + melodic arp (combo 3-4), 2 = full + hi-hat shimmer (combo 5+ / fever)
     private val musicIntensity = AtomicInteger(0)
+    // "studio" | "royal" | "eclipse" | "chronos"
+    @Volatile
+    private var audioProfile: String = "studio"
     private var musicThread: Thread? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,6 +100,14 @@ class MainActivity : FlutterActivity() {
                         musicIntensity.set(level.coerceIn(0, 2))
                         result.success(null)
                     }
+                    "setAudioProfile" -> {
+                        val prof = call.argument<String>("profile") ?: "studio"
+                        audioProfile = when (prof) {
+                            "royal", "eclipse", "chronos" -> prof
+                            else -> "studio"
+                        }
+                        result.success(null)
+                    }
                     "shareScoreCard" -> {
                         val bytes = call.argument<ByteArray>("bytes")
                         val text = call.argument<String>("text") ?: "Orbelis"
@@ -152,59 +163,100 @@ class MainActivity : FlutterActivity() {
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
 
-            // Warm C-major-9 / A-minor-9 porcelain ambient progression
-            val bassNotes = doubleArrayOf(
-                65.41, 65.41, 82.41, 73.42,
-                55.00, 55.00, 65.41, 73.42
-            )
-            val padThirds = doubleArrayOf(
-                164.81, 164.81, 196.00, 196.00,
-                130.81, 130.81, 164.81, 174.61
-            )
-            val arpNotes = doubleArrayOf(
-                261.63, 329.63, 392.00, 493.88,
-                329.63, 392.00, 523.25, 587.33
-            )
+            // 4 bespoke musical progressions by theme audio profile
+            val studioBass = doubleArrayOf(65.41, 65.41, 82.41, 73.42, 55.00, 55.00, 65.41, 73.42)
+            val studioPad  = doubleArrayOf(164.81, 164.81, 196.00, 196.00, 130.81, 130.81, 164.81, 174.61)
+            val studioArp  = doubleArrayOf(261.63, 329.63, 392.00, 493.88, 329.63, 392.00, 523.25, 587.33)
+
+            // Royal (İmparatorluk Altını / Kozmik Prizma): Lush D-major-9 golden vibraphone
+            val royalBass = doubleArrayOf(73.42, 73.42, 92.50, 82.41, 61.74, 61.74, 73.42, 82.41)
+            val royalPad  = doubleArrayOf(185.00, 220.00, 246.94, 220.00, 146.83, 185.00, 220.00, 246.94)
+            val royalArp  = doubleArrayOf(293.66, 369.99, 440.00, 554.37, 587.33, 440.00, 554.37, 659.25)
+
+            // Eclipse (Yıldız İmparatoru): Deep F#-minor-9 obsidian sub-bell & choir pad
+            val eclipseBass = doubleArrayOf(46.25, 46.25, 55.00, 61.74, 41.20, 41.20, 49.00, 55.00)
+            val eclipsePad  = doubleArrayOf(185.00, 185.00, 220.00, 246.94, 164.81, 164.81, 185.00, 220.00)
+            val eclipseArp  = doubleArrayOf(369.99, 440.00, 554.37, 493.88, 329.63, 440.00, 554.37, 659.25)
+
+            // Chronos (Kozmik Kronos — Mythic): Celestial E-Lydian grand horology symphony
+            val chronosBass = doubleArrayOf(82.41, 82.41, 92.50, 103.83, 61.74, 61.74, 73.42, 82.41)
+            val chronosPad  = doubleArrayOf(246.94, 246.94, 277.18, 311.13, 185.00, 207.65, 246.94, 277.18)
+            val chronosArp  = doubleArrayOf(329.63, 415.30, 493.88, 622.25, 659.25, 493.88, 622.25, 739.99)
+
             val rng = Random(7)
             var step = 0
             try {
                 track.play()
                 val buf = ShortArray(bufferSamples)
                 while (musicPlaying.get()) {
-                    val bassFreq = bassNotes[step % bassNotes.size]
-                    val padFreq = padThirds[step % padThirds.size]
-                    val arpFreq = arpNotes[step % arpNotes.size]
+                    val prof = audioProfile
+                    val idx = step % 8
+                    val bassFreq = when (prof) {
+                        "royal" -> royalBass[idx]
+                        "eclipse" -> eclipseBass[idx]
+                        "chronos" -> chronosBass[idx]
+                        else -> studioBass[idx]
+                    }
+                    val padFreq = when (prof) {
+                        "royal" -> royalPad[idx]
+                        "eclipse" -> eclipsePad[idx]
+                        "chronos" -> chronosPad[idx]
+                        else -> studioPad[idx]
+                    }
+                    val arpFreq = when (prof) {
+                        "royal" -> royalArp[idx]
+                        "eclipse" -> eclipseArp[idx]
+                        "chronos" -> chronosArp[idx]
+                        else -> studioArp[idx]
+                    }
                     val intensity = musicIntensity.get()
                     val baseVol = when (intensity) {
-                        0 -> 0.075
-                        1 -> 0.095
-                        else -> 0.112
+                        0 -> 0.078
+                        1 -> 0.098
+                        else -> 0.115
                     }
 
                     for (i in 0 until bufferSamples) {
                         val t = i.toDouble() / sampleRate
                         val progress = i.toDouble() / bufferSamples
                         val attack = (progress * 18.0).coerceAtMost(1.0)
-                        val bassEnv = attack * exp(-progress * 3.1)
-                        // Warm sub-bass + soft Rhodes harmonic pad
-                        var s = (sin(2.0 * PI * bassFreq * t) * 0.68 +
+                        val bassEnv = attack * exp(-progress * 2.9)
+                        var s = (sin(2.0 * PI * bassFreq * t) * 0.65 +
                                 sin(2.0 * PI * bassFreq * 2.0 * t) * 0.22 +
-                                sin(2.0 * PI * padFreq * t) * 0.18) * bassEnv
+                                sin(2.0 * PI * padFreq * t) * 0.20) * bassEnv
 
-                        // Layer 2 (Combo 3-4+): crystal harp plucked arpeggio
-                        if (intensity >= 1) {
-                            val arpEnv = attack * exp(-progress * 5.8)
-                            s += (sin(2.0 * PI * arpFreq * t) * 0.30 +
-                                    sin(2.0 * PI * arpFreq * 2.0 * t) * 0.10) * arpEnv
+                        // Chronos signature: delicate Swiss watch-escapement harmonic tick + warm Westminster chime
+                        if (prof == "chronos") {
+                            val tickFreq = if (step % 2 == 0) 2093.0 else 1760.0
+                            val tickEnv = exp(-progress * 38.0)
+                            s += sin(2.0 * PI * tickFreq * t) * 0.14 * tickEnv
+                            val bellEnv = attack * exp(-progress * 4.4)
+                            s += (sin(2.0 * PI * arpFreq * t) * 0.26 +
+                                    sin(2.0 * PI * arpFreq * 2.0 * t) * 0.10 +
+                                    sin(2.0 * PI * arpFreq * 2.998 * t) * 0.04) * bellEnv
+                        } else if (prof == "royal") {
+                            val vibeEnv = attack * exp(-progress * 4.0)
+                            s += (sin(2.0 * PI * padFreq * 2.0 * t) * 0.18 +
+                                    sin(2.0 * PI * arpFreq * t) * 0.16) * vibeEnv
+                        } else if (prof == "eclipse") {
+                            val subEnv = attack * exp(-progress * 2.4)
+                            s += sin(2.0 * PI * padFreq * 1.5 * t) * 0.15 * subEnv
                         }
 
-                        // Layer 3 (Combo 5+ / Fever): silky brushed shimmer + octave crystalline bell
+                        // Layer 2 (Combo 3-4+): melodic arpeggio
+                        if (intensity >= 1) {
+                            val arpEnv = attack * exp(-progress * 5.2)
+                            s += (sin(2.0 * PI * arpFreq * t) * 0.28 +
+                                    sin(2.0 * PI * arpFreq * 2.0 * t) * 0.11) * arpEnv
+                        }
+
+                        // Layer 3 (Combo 5+ / Fever): silky shimmer + celestial octave chime
                         if (intensity >= 2) {
                             val hatEnv = exp(-progress * 28.0)
                             val noise = (rng.nextDouble() * 2.0 - 1.0)
-                            s += noise * 0.11 * hatEnv
-                            val highEnv = attack * exp(-progress * 7.2)
-                            s += (sin(2.0 * PI * arpFreq * 2.0 * t) * 0.19 +
+                            s += noise * 0.09 * hatEnv
+                            val highEnv = attack * exp(-progress * 6.5)
+                            s += (sin(2.0 * PI * arpFreq * 2.0 * t) * 0.20 +
                                     sin(2.0 * PI * arpFreq * 3.0 * t) * 0.06) * highEnv
                         }
 
@@ -237,71 +289,101 @@ class MainActivity : FlutterActivity() {
     private fun playSynthSound(type: String, combo: Int) {
         audioExecutor.execute {
             try {
+                val prof = audioProfile
+                val scale = when (prof) {
+                    "royal" -> doubleArrayOf(587.33, 659.25, 739.99, 880.00, 987.77, 1174.66, 1318.51, 1479.98, 1760.00)
+                    "eclipse" -> doubleArrayOf(369.99, 440.00, 493.88, 554.37, 659.25, 739.99, 880.00, 987.77, 1108.73)
+                    "chronos" -> doubleArrayOf(659.25, 739.99, 830.61, 987.77, 1108.73, 1318.51, 1479.98, 1661.22, 1975.53)
+                    else -> doubleArrayOf(523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51, 1567.98)
+                }
                 val samples = when (type) {
-                    "tick" -> {
-                        val freq = 340.0 + (combo.coerceIn(0, 9) * 52.0)
-                        generateCrystalTone(freq, freq * 1.5, 0.055, 0.14)
+                    "tick", "aim_tick" -> {
+                        val freq = if (prof == "chronos") {
+                            980.0 + (combo.coerceIn(0, 9) * 68.0)
+                        } else {
+                            340.0 + (combo.coerceIn(0, 9) * 52.0)
+                        }
+                        generateProfileTone(freq, freq * 1.5, 0.085, 0.14, prof)
                     }
-                    "launch" -> generateSweep(240.0, 590.0, 0.14, 0.23)
-                    "land" -> generateCrystalTone(215.0, 322.5, 0.18, 0.25)
+                    "launch" -> when (prof) {
+                        "chronos" -> generateSweep(329.63, 739.99, 0.22, 0.22)
+                        "eclipse" -> generateSweep(196.00, 493.88, 0.22, 0.23)
+                        "royal" -> generateSweep(293.66, 659.25, 0.20, 0.23)
+                        else -> generateSweep(240.0, 590.0, 0.18, 0.23)
+                    }
+                    "land" -> when (prof) {
+                        "chronos" -> generateProfileTone(329.63, 493.88, 0.34, 0.26, prof)
+                        "eclipse" -> generateProfileTone(185.00, 277.18, 0.32, 0.26, prof)
+                        "royal" -> generateProfileTone(293.66, 440.00, 0.28, 0.25, prof)
+                        else -> generateProfileTone(215.0, 322.5, 0.24, 0.25, prof)
+                    }
                     "perfect" -> {
-                        val scale = doubleArrayOf(
-                            523.25, 587.33, 659.25, 783.99, 880.00,
-                            1046.50, 1174.66, 1318.51, 1567.98
-                        )
                         val idx = (combo - 1).coerceIn(0, scale.size - 1)
                         val freq = scale[idx]
-                        generateCrystalTone(freq, freq * 1.5, 0.38, 0.30)
+                        generateProfileTone(
+                            freq,
+                            freq * 1.5,
+                            if (prof == "chronos") 0.56 else 0.44,
+                            0.30,
+                            prof
+                        )
                     }
                     "treasure" -> generateArpeggio(
-                        doubleArrayOf(523.25, 659.25, 783.99, 1046.50, 1318.51),
+                        doubleArrayOf(scale[0], scale[2], scale[3], scale[5], scale[7]),
                         0.068,
-                        0.34,
-                        0.32
+                        if (prof == "chronos") 0.52 else 0.40,
+                        0.31,
+                        prof
                     )
-                    "bumper" -> generateCrystalTone(659.25, 987.77, 0.24, 0.28)
+                    "bumper" -> generateProfileTone(scale[2], scale[4], 0.30, 0.27, prof)
                     "portal" -> generateArpeggio(
-                        doubleArrayOf(392.0, 587.33, 880.0, 1174.66),
+                        doubleArrayOf(scale[0] * 0.75, scale[2], scale[4], scale[6]),
                         0.058,
-                        0.30,
-                        0.29
+                        0.38,
+                        0.29,
+                        prof
                     )
-                    "shatter" -> generateNoiseBurst(0.24, 0.28)
-                    "shard" -> generateCrystalTone(1318.51, 1975.53, 0.20, 0.21)
+                    "shatter" -> generateNoiseBurst(0.28, 0.27)
+                    "shard" -> generateProfileTone(scale[5], scale[7], 0.26, 0.21, prof)
                     "powerup" -> generateArpeggio(
-                        doubleArrayOf(523.25, 783.99, 1046.50),
+                        doubleArrayOf(scale[0], scale[3], scale[5]),
                         0.062,
+                        0.36,
                         0.28,
-                        0.29
+                        prof
                     )
-                    "shield_save" -> generateSweep(680.0, 290.0, 0.22, 0.30)
+                    "shield_save" -> generateSweep(680.0, 290.0, 0.26, 0.29)
                     "revive" -> generateArpeggio(
-                        doubleArrayOf(440.0, 554.37, 659.25, 880.0),
+                        doubleArrayOf(scale[0], scale[2], scale[3], scale[5]),
                         0.072,
-                        0.34,
-                        0.30
+                        0.42,
+                        0.30,
+                        prof
                     )
                     "mission" -> generateArpeggio(
-                        doubleArrayOf(659.25, 880.0, 1318.51),
+                        doubleArrayOf(scale[2], scale[4], scale[7]),
                         0.078,
-                        0.34,
-                        0.29
+                        0.44,
+                        0.29,
+                        prof
                     )
                     "fever" -> generateArpeggio(
-                        doubleArrayOf(523.25, 659.25, 783.99, 1046.50),
+                        doubleArrayOf(scale[0], scale[2], scale[3], scale[5]),
                         0.062,
-                        0.34,
-                        0.31
+                        0.44,
+                        0.31,
+                        prof
                     )
-                    "smash" -> generateSweep(360.0, 92.0, 0.18, 0.30)
+                    "smash" -> generateSweep(360.0, 92.0, 0.24, 0.29)
                     "unlock" -> generateArpeggio(
-                        doubleArrayOf(587.33, 783.99, 1174.66),
+                        doubleArrayOf(scale[1], scale[3], scale[6]),
                         0.072,
-                        0.34,
-                        0.28
+                        0.44,
+                        0.28,
+                        prof
                     )
-                    "gameover" -> generateSweep(290.0, 72.0, 0.44, 0.32)
-                    else -> generateCrystalTone(440.0, 660.0, 0.14, 0.18)
+                    "gameover" -> generateSweep(290.0, 72.0, 0.52, 0.31)
+                    else -> generateProfileTone(scale[0], scale[2], 0.22, 0.18, prof)
                 }
                 playPcm(samples)
             } catch (_: Throwable) {
@@ -309,10 +391,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /// Smooth raised-cosine tail over the final 22% of any buffer so no sound ever clicks or cuts off.
+    /// Smooth raised-cosine tail over the final 32% of any buffer so no sound EVER clicks or cuts off abruptly.
     private fun tailFade(progress: Double): Double {
-        if (progress <= 0.78) return 1.0
-        val u = ((progress - 0.78) / 0.22).coerceIn(0.0, 1.0)
+        if (progress <= 0.68) return 1.0
+        val u = ((progress - 0.68) / 0.32).coerceIn(0.0, 1.0)
         return 0.5 * (1.0 + kotlin.math.cos(PI * u))
     }
 
@@ -324,7 +406,7 @@ class MainActivity : FlutterActivity() {
             val t = i.toDouble() / sampleRate
             val progress = i.toDouble() / count
             val attack = (progress * 30.0).coerceAtMost(1.0)
-            val env = attack * exp(-progress * 6.0) * tailFade(progress)
+            val env = attack * exp(-progress * 5.2) * tailFade(progress)
             val crinkle = (rng.nextDouble() * 2.0 - 1.0) * 0.58 +
                     sin(2.0 * PI * 2150.0 * t) * 0.27 +
                     sin(2.0 * PI * 3200.0 * t) * 0.15
@@ -340,45 +422,84 @@ class MainActivity : FlutterActivity() {
         var phase = 0.0
         for (i in 0 until count) {
             val progress = i.toDouble() / count
-            val attack = (progress * 24.0).coerceAtMost(1.0)
+            val attack = (progress * 22.0).coerceAtMost(1.0)
             val freq = startFreq + (endFreq - startFreq) * progress
             phase += 2.0 * PI * freq / sampleRate
-            val env = attack * exp(-progress * 4.5) * tailFade(progress)
+            val env = attack * exp(-progress * 3.8) * tailFade(progress)
             val s = (sin(phase) * 0.78 + sin(phase * 2.0) * 0.22) * env * volume
             buf[i] = (s * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return buf
     }
 
-    /// Warm porcelain/crystal marimba tone with soft 4ms attack, natural ring, and silky tail fade
-    private fun generateCrystalTone(freq1: Double, freq2: Double, durationSec: Double, volume: Double): ShortArray {
+    /// Theme-aware studio synthesizer with smooth 5ms attack and velvety non-clipping release tail
+    private fun generateProfileTone(
+        freq1: Double,
+        freq2: Double,
+        durationSec: Double,
+        volume: Double,
+        prof: String
+    ): ShortArray {
         val count = (sampleRate * durationSec).toInt()
         val buf = ShortArray(count)
         for (i in 0 until count) {
             val t = i.toDouble() / sampleRate
             val progress = i.toDouble() / count
-            val attack = (i / (sampleRate * 0.004)).coerceAtMost(1.0)
-            val env = attack * exp(-progress * 5.2) * tailFade(progress)
-            val shimmerEnv = attack * exp(-progress * 10.5)
-            val s = (0.62 * sin(2.0 * PI * freq1 * t) +
-                    0.26 * sin(2.0 * PI * freq2 * t) +
-                    0.12 * sin(2.0 * PI * freq1 * 3.0 * t) * shimmerEnv) * env * volume
+            val attack = (i / (sampleRate * 0.005)).coerceAtMost(1.0)
+            val decayRate = when (prof) {
+                "chronos" -> 3.6
+                "eclipse" -> 3.9
+                "royal" -> 4.3
+                else -> 4.8
+            }
+            val env = attack * exp(-progress * decayRate) * tailFade(progress)
+            val shimmerEnv = attack * exp(-progress * 9.5)
+            val raw = when (prof) {
+                "chronos" -> {
+                    // Swiss cathedral-crystal bell partials (1.0 + 1.5 + 2.0 + 2.756)
+                    0.50 * sin(2.0 * PI * freq1 * t) +
+                            0.22 * sin(2.0 * PI * freq2 * t) +
+                            0.18 * sin(2.0 * PI * freq1 * 2.0 * t) * exp(-progress * 5.0) +
+                            0.10 * sin(2.0 * PI * freq1 * 2.756 * t) * shimmerEnv
+                }
+                "royal" -> {
+                    // Golden vibraphone + warm shimmering fifth
+                    0.56 * sin(2.0 * PI * freq1 * t) +
+                            0.28 * sin(2.0 * PI * freq2 * t) +
+                            0.16 * sin(2.0 * PI * freq1 * 2.0 * t) * shimmerEnv
+                }
+                "eclipse" -> {
+                    // Deep obsidian bell + sub-octave velvet resonance
+                    0.54 * sin(2.0 * PI * freq1 * t) +
+                            0.28 * sin(2.0 * PI * freq1 * 0.5 * t) +
+                            0.18 * sin(2.0 * PI * freq2 * t) * shimmerEnv
+                }
+                else -> {
+                    // Warm porcelain marimba
+                    0.62 * sin(2.0 * PI * freq1 * t) +
+                            0.26 * sin(2.0 * PI * freq2 * t) +
+                            0.12 * sin(2.0 * PI * freq1 * 3.0 * t) * shimmerEnv
+                }
+            }
+            val s = raw * env * volume
             buf[i] = (s * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return buf
     }
 
-    /// Overlapping crystal harp arpeggio with a dedicated ringing tail after the final note
+    /// Overlapping harp / bell arpeggio with generous ringing tail after the final note
     private fun generateArpeggio(
         freqs: DoubleArray,
         stepSec: Double,
         tailSec: Double,
-        volume: Double
+        volume: Double,
+        prof: String
     ): ShortArray {
         val totalSec = stepSec * (freqs.size - 1) + tailSec
         val count = (sampleRate * totalSec).toInt().coerceAtLeast(1)
         val stepSamples = (sampleRate * stepSec).toInt().coerceAtLeast(1)
         val buf = ShortArray(count)
+        val decayRate = if (prof == "chronos") 5.5 else 7.0
         for (i in 0 until count) {
             val t = i.toDouble() / sampleRate
             val progress = i.toDouble() / count
@@ -387,21 +508,31 @@ class MainActivity : FlutterActivity() {
                 val startSample = n * stepSamples
                 if (i >= startSample) {
                     val localSec = (i - startSample).toDouble() / sampleRate
-                    val attack = (localSec / 0.004).coerceAtMost(1.0)
-                    val decay = exp(-localSec * 8.2)
+                    val attack = (localSec / 0.005).coerceAtMost(1.0)
+                    val decay = exp(-localSec * decayRate)
                     val f = freqs[n]
-                    mix += (0.72 * sin(2.0 * PI * f * t) +
-                            0.20 * sin(2.0 * PI * f * 2.0 * t)) * attack * decay
+                    mix += if (prof == "chronos") {
+                        (0.60 * sin(2.0 * PI * f * t) +
+                                0.25 * sin(2.0 * PI * f * 2.0 * t) +
+                                0.15 * sin(2.0 * PI * f * 2.756 * t) * exp(-localSec * 12.0)) * attack * decay
+                    } else {
+                        (0.72 * sin(2.0 * PI * f * t) +
+                                0.22 * sin(2.0 * PI * f * 2.0 * t)) * attack * decay
+                    }
                 }
             }
-            val s = mix * volume * 0.68 * tailFade(progress)
+            val s = mix * volume * 0.66 * tailFade(progress)
             buf[i] = (s * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return buf
     }
 
     private fun playPcm(samples: ShortArray) {
-        val byteSize = samples.size * 2
+        // Append 40ms of zero-padded silence so Android MODE_STATIC never cuts off the final tail
+        val pad = (sampleRate * 0.04).toInt()
+        val padded = ShortArray(samples.size + pad)
+        System.arraycopy(samples, 0, padded, 0, samples.size)
+        val byteSize = padded.size * 2
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -419,10 +550,9 @@ class MainActivity : FlutterActivity() {
             .setBufferSizeInBytes(byteSize)
             .setTransferMode(AudioTrack.MODE_STATIC)
             .build()
-
-        track.write(samples, 0, samples.size)
+        track.write(padded, 0, padded.size)
         track.play()
-        val durationMs = (samples.size * 1000L) / sampleRate + 120L
+        val durationMs = (padded.size * 1000L) / sampleRate + 65L
         Thread.sleep(durationMs)
         track.stop()
         track.release()

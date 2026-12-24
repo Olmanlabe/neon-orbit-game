@@ -66,6 +66,10 @@ class NativeBridge {
     impl.setMusicIntensity(level);
   }
 
+  static void setAudioProfile(String profile) {
+    impl.setAudioProfile(profile);
+  }
+
   static Future<bool> shareScoreCard(Uint8List pngBytes, String text) =>
       impl.shareScoreCard(pngBytes, text);
 

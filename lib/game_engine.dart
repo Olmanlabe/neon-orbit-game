@@ -25,6 +25,8 @@ enum NodeType {
 
 enum PowerUpType { magnet, shield, slowMo }
 
+enum VisualCosmicEvent { none, solarEclipse, meteorShower, cosmicAurora }
+
 class SpaceMeteor {
   double x;
   double y;
@@ -34,6 +36,7 @@ class SpaceMeteor {
   double vy;
   double radius;
   double telegraphLeft;
+  double rotAngle;
   bool destroyed;
 
   SpaceMeteor({
@@ -41,8 +44,9 @@ class SpaceMeteor {
     required this.y,
     required this.vx,
     required this.vy,
-    this.radius = 12.5,
-    this.telegraphLeft = 0.85,
+    this.radius = 23.0,
+    this.telegraphLeft = 1.05,
+    this.rotAngle = 0.0,
     this.destroyed = false,
   })  : startX = x,
         startY = y;
@@ -527,6 +531,49 @@ class GameEngine {
   String altitudeBannerTitle = '';
   String altitudeBannerSub = '';
 
+  // Purely visual cosmic spectacles (zero gameplay/physics impact!)
+  VisualCosmicEvent activeVisualEvent = VisualCosmicEvent.none;
+  double visualEventTimer = 0.0;
+  double visualEventCooldown = 24.0;
+  double visualEventBannerTimer = 0.0;
+
+  double get visualEventIntensity {
+    if (activeVisualEvent == VisualCosmicEvent.none || visualEventTimer <= 0) {
+      return 0.0;
+    }
+    const total = 12.0;
+    final elapsed = total - visualEventTimer;
+    if (elapsed < 2.0) return (elapsed / 2.0).clamp(0.0, 1.0);
+    if (visualEventTimer < 2.0) return (visualEventTimer / 2.0).clamp(0.0, 1.0);
+    return 1.0;
+  }
+
+  String get visualEventLabel {
+    switch (activeVisualEvent) {
+      case VisualCosmicEvent.solarEclipse:
+        return 'GÜNEŞ TUTULMASI';
+      case VisualCosmicEvent.meteorShower:
+        return 'YILDIZ YAĞMURU';
+      case VisualCosmicEvent.cosmicAurora:
+        return 'KUZEY IŞIKLARI';
+      case VisualCosmicEvent.none:
+        return '';
+    }
+  }
+
+  int get masteryXp => computeMasteryXp(
+        bestScore: bestScore,
+        hardcoreBest: hardcoreBest,
+        allTimeMaxCombo: profile.allTimeMaxCombo,
+        totalSlingshots: profile.totalSlingshots,
+        totalShieldsSmashed: profile.totalShieldsSmashed,
+        unlockedBadgesCount: profile.unlockedBadges.length,
+        totalGames: profile.totalGames,
+      );
+
+  CosmicRank get currentCosmicRank => cosmicRankForXp(masteryXp);
+  CosmicRank? get nextCosmicRank => nextCosmicRankForXp(masteryXp);
+
   int altitudeLayerForY(double y) {
     int idx = 0;
     for (int i = altitudeLayers.length - 1; i >= 0; i--) {
@@ -820,6 +867,10 @@ class GameEngine {
     altitudeBannerTimer = 0.0;
     altitudeBannerTitle = '';
     altitudeBannerSub = '';
+    activeVisualEvent = VisualCosmicEvent.none;
+    visualEventTimer = 0.0;
+    visualEventCooldown = 24.0;
+    visualEventBannerTimer = 0.0;
     camZoom = 1.0;
     flowIntensity = 0.0;
     tideDangerIntensity = 0.0;
@@ -1128,8 +1179,12 @@ class GameEngine {
     }
 
     final dRule = activeDailyRule;
+    // Tension & Release Pacing: every 12 nodes, a 3-node "Altın Akış Koridoru" breather
+    // lets skilled players recover rhythm and chain fast combos between intense waves.
+    final isBreatherCorridor =
+        idx >= 12 && (idx % 12 == 0 || idx % 12 == 1 || idx % 12 == 2);
     NodeType type = NodeType.normal;
-    if (!isZen) {
+    if (!isZen && !isBreatherCorridor) {
       if (idx % 25 == 0) {
         type = NodeType.boss;
       } else if (idx >= 12 && idx % 13 == 0) {
@@ -1149,18 +1204,21 @@ class GameEngine {
       } else if (idx >= 8 && _rng.nextDouble() < 0.15) {
         type = NodeType.timed;
       }
-    } else if (idx >= 10 && _rng.nextDouble() < 0.06) {
-      type = NodeType.boost;
-    } else if (idx >= 9 && _rng.nextDouble() < 0.10) {
-      type = NodeType.pulsar;
-    } else if (idx >= 11 && _rng.nextDouble() < 0.10) {
-      type = NodeType.repulsor;
-    } else if (idx >= 10 && _rng.nextDouble() < 0.14) {
-      type = NodeType.gravity;
+    } else if (isZen && !isBreatherCorridor) {
+      if (idx >= 10 && _rng.nextDouble() < 0.06) {
+        type = NodeType.boost;
+      } else if (idx >= 9 && _rng.nextDouble() < 0.10) {
+        type = NodeType.pulsar;
+      } else if (idx >= 11 && _rng.nextDouble() < 0.10) {
+        type = NodeType.repulsor;
+      } else if (idx >= 10 && _rng.nextDouble() < 0.14) {
+        type = NodeType.gravity;
+      }
     }
 
     final isHardcore = mode == GameMode.hardcore;
     double capR = (45.0 - difficulty * 11.0).clamp(32.0, 46.0);
+    if (isBreatherCorridor) capR = max(capR, 41.0);
     if (type == NodeType.boss) capR = 52.0;
     if (type == NodeType.treasure ||
         type == NodeType.boost ||
@@ -1177,7 +1235,8 @@ class GameEngine {
 
     double moveAmp = 0;
     double moveSpd = 0;
-    if (type != NodeType.boss &&
+    if (!isBreatherCorridor &&
+        type != NodeType.boss &&
         type != NodeType.treasure &&
         type != NodeType.boost &&
         type != NodeType.pulsar &&
@@ -1193,7 +1252,10 @@ class GameEngine {
     }
 
     double pulseAmp = 0;
-    if (type == NodeType.normal && idx >= 12 && _rng.nextDouble() < 0.28) {
+    if (!isBreatherCorridor &&
+        type == NodeType.normal &&
+        idx >= 12 &&
+        _rng.nextDouble() < 0.28) {
       pulseAmp = 4.5 + difficulty * 3.0;
     }
 
@@ -1201,6 +1263,7 @@ class GameEngine {
     double shieldSweep = 0.85;
     double shieldRot = 0.0;
     if (!isZen &&
+        !isBreatherCorridor &&
         type != NodeType.treasure &&
         type != NodeType.boost &&
         type != NodeType.repulsor) {
@@ -2251,24 +2314,51 @@ class GameEngine {
       trail.add(TrailPoint(orbX, orbY, isFever ? 0.55 : 0.36));
     }
 
+    // Purely Visual Cosmic Spectacles (Solar Eclipse, Meteor Shower, Cosmic Aurora — zero physics change!)
+    if (!isTutorial) {
+      if (visualEventBannerTimer > 0) {
+        visualEventBannerTimer = max(0.0, visualEventBannerTimer - dt);
+      }
+      if (activeVisualEvent != VisualCosmicEvent.none) {
+        visualEventTimer = max(0.0, visualEventTimer - dt);
+        if (visualEventTimer <= 0) {
+          activeVisualEvent = VisualCosmicEvent.none;
+          visualEventCooldown = 26.0 + _rng.nextDouble() * 12.0;
+        }
+      } else {
+        visualEventCooldown -= dt;
+        if (visualEventCooldown <= 0) {
+          const events = [
+            VisualCosmicEvent.solarEclipse,
+            VisualCosmicEvent.meteorShower,
+            VisualCosmicEvent.cosmicAurora,
+          ];
+          activeVisualEvent = events[_rng.nextInt(events.length)];
+          visualEventTimer = 12.0;
+          visualEventBannerTimer = 2.4;
+        }
+      }
+    }
+
     // Deep-Space Meteor event (high altitude: score >= 1200 or camY >= 2400)
     if (!isTutorial &&
         mode != GameMode.zen &&
         (score >= 1200 || camY >= 2400.0)) {
       meteorSpawnCooldown -= dt;
       if (meteorSpawnCooldown <= 0) {
-        meteorSpawnCooldown = 7.2 + _rng.nextDouble() * 4.8;
+        meteorSpawnCooldown = 7.0 + _rng.nextDouble() * 4.5;
         final fromLeft = _rng.nextBool();
-        final sx = fromLeft ? -18.0 : logicalWidth + 18.0;
-        final sy = camY + 95.0 + _rng.nextDouble() * 190.0;
-        final speedX = (fromLeft ? 1.0 : -1.0) * (210.0 + _rng.nextDouble() * 75.0);
-        final speedY = -(65.0 + _rng.nextDouble() * 55.0);
+        final sx = fromLeft ? -28.0 : logicalWidth + 28.0;
+        final sy = camY + 85.0 + _rng.nextDouble() * 190.0;
+        final speedX = (fromLeft ? 1.0 : -1.0) * (245.0 + _rng.nextDouble() * 80.0);
+        final speedY = -(72.0 + _rng.nextDouble() * 58.0);
         meteors.add(SpaceMeteor(
           x: sx,
           y: sy,
           vx: speedX,
           vy: speedY,
-          telegraphLeft: 0.85,
+          radius: 23.0,
+          telegraphLeft: 1.05,
         ));
       }
     }
@@ -2281,6 +2371,7 @@ class GameEngine {
       }
       m.x += m.vx * dt;
       m.y += m.vy * dt;
+      m.rotAngle += dt * 3.6;
       if (!isOrbiting) {
         final dx = orbX - m.x;
         final dy = orbY - m.y;

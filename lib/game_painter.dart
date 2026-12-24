@@ -157,6 +157,12 @@ class GamePainter extends CustomPainter {
     // 2. Theme-specific Atmosphere (evolves subtly with altitude)
     _drawStudioAtmosphere(canvas, size, scale, logicalH, altitudeFrac);
 
+    // 2b. Purely visual Cosmic Events (Solar Eclipse / Meteor Shower / Cosmic Aurora — zero gameplay impact)
+    if (engine.activeVisualEvent != VisualCosmicEvent.none &&
+        engine.visualEventIntensity > 0.005) {
+      _drawVisualCosmicEvent(canvas, size, scale);
+    }
+
     // 3. Record line
     if (engine.state != GameState.menu && engine.bestHeight > 50) {
       final ry = toScreenY(engine.bestHeight);
@@ -434,6 +440,57 @@ class GamePainter extends CustomPainter {
           ..color = theme.gold.withValues(alpha: 0.45 * alpha)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.1 * scale,
+      );
+      tp.paint(
+        canvas,
+        Offset(
+          (size.width - tp.width) / 2,
+          pillRect.top + (pillH - tp.height) / 2,
+        ),
+      );
+    }
+
+    // 15c. Purely Visual Cosmic Event announcement pill (GÜNEŞ TUTULMASI / YILDIZ YAĞMURU / KUZEY IŞIKLARI)
+    if (engine.visualEventBannerTimer > 0 &&
+        engine.altitudeBannerTimer <= 0 &&
+        engine.state == GameState.playing &&
+        engine.visualEventLabel.isNotEmpty) {
+      final frac = (engine.visualEventBannerTimer / 2.8).clamp(0.0, 1.0);
+      final alpha = frac > 0.84
+          ? ((1.0 - frac) / 0.16).clamp(0.0, 1.0)
+          : (frac < 0.22 ? (frac / 0.22).clamp(0.0, 1.0) : 1.0);
+      final slideY = (1.0 - alpha) * -8.0 * scale;
+      final label = '✦  ${engine.visualEventLabel}';
+      final tp = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: TextStyle(
+            color: theme.ink.withValues(alpha: 0.88 * alpha),
+            fontSize: 11.0 * scale,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 2.0,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final pillW = tp.width + 26 * scale;
+      final pillH = 25 * scale;
+      final pillRect = Rect.fromLTWH(
+        (size.width - pillW) / 2,
+        size.height * 0.175 + slideY,
+        pillW,
+        pillH,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(pillRect, Radius.circular(12.5 * scale)),
+        Paint()..color = theme.surface.withValues(alpha: 0.80 * alpha),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(pillRect, Radius.circular(12.5 * scale)),
+        Paint()
+          ..color = theme.accent.withValues(alpha: 0.45 * alpha)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.0 * scale,
       );
       tp.paint(
         canvas,
@@ -2150,6 +2207,194 @@ class GamePainter extends CustomPainter {
     }
   }
 
+  /// Purely visual background Cosmic Events (zero gameplay/physics impact, zero blur).
+  void _drawVisualCosmicEvent(Canvas canvas, Size size, double scale) {
+    final intensity = engine.visualEventIntensity.clamp(0.0, 1.0);
+    if (intensity <= 0.005) return;
+
+    switch (engine.activeVisualEvent) {
+      case VisualCosmicEvent.solarEclipse:
+        // Subtle twilight darkening veil so the golden corona pops dramatically
+        final veilColor =
+            theme.isLight ? const Color(0xFF14182E) : const Color(0xFF04050C);
+        canvas.drawRect(
+          Offset.zero & size,
+          Paint()
+            ..color = veilColor.withValues(
+              alpha: (theme.isLight ? 0.24 : 0.34) * intensity,
+            ),
+        );
+        // Eclipsed Sun positioned in upper-right sky
+        final cx = size.width * 0.76;
+        final cy = size.height * 0.21;
+        final center = Offset(cx, cy);
+        final sunR = 38.0 * scale;
+        final pulse = 0.92 + 0.08 * sin(engine.time * 2.6);
+
+        // Wide outer golden-amber corona aura
+        _drawSoftGlow(
+          canvas,
+          center,
+          sunR * 3.4 * pulse,
+          const Color(0xFFFFB84D),
+          0.34 * intensity,
+        );
+        _drawSoftGlow(
+          canvas,
+          center,
+          sunR * 1.95,
+          const Color(0xFFFFE082),
+          0.55 * intensity,
+        );
+
+        // 12 subtle radial corona streamers
+        final rayPaint = Paint()
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 1.6 * scale;
+        for (int i = 0; i < 12; i++) {
+          final ang = i * (2 * pi / 12) + engine.time * 0.08;
+          final len = sunR * (1.75 + 0.38 * sin(engine.time * 1.9 + i * 1.7));
+          final p0 = Offset(cx + cos(ang) * sunR * 1.02, cy + sin(ang) * sunR * 1.02);
+          final p1 = Offset(cx + cos(ang) * len, cy + sin(ang) * len);
+          rayPaint.color =
+              const Color(0xFFFFD57A).withValues(alpha: 0.32 * intensity);
+          canvas.drawLine(p0, p1, rayPaint);
+        }
+
+        // Sharp blazing solar corona ring
+        canvas.drawCircle(
+          center,
+          sunR * 1.05,
+          Paint()
+            ..color = const Color(0xFFFFF3C4).withValues(alpha: 0.92 * intensity)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.6 * scale,
+        );
+        // Dark obsidian lunar disc eclipsing the sun
+        canvas.drawCircle(
+          center,
+          sunR * 0.98,
+          Paint()
+            ..color = const Color(0xFF070811).withValues(alpha: 0.95 * intensity),
+        );
+        // "Diamond ring" solar flare glint at upper-left rim
+        final glintPt = Offset(cx - sunR * 0.72, cy - sunR * 0.72);
+        _drawSoftGlow(
+          canvas,
+          glintPt,
+          19 * scale * pulse,
+          Colors.white,
+          0.78 * intensity,
+        );
+        canvas.drawCircle(
+          glintPt,
+          3.4 * scale,
+          Paint()..color = Colors.white.withValues(alpha: 0.95 * intensity),
+        );
+        break;
+
+      case VisualCosmicEvent.meteorShower:
+        // 8 graceful staggered diagonal shooting stars streaking across the sky
+        for (int i = 0; i < 8; i++) {
+          final period = 1.65 + (i % 4) * 0.42;
+          final phase = ((engine.time + i * 0.73) % period) / period;
+          if (phase > 0.72) continue;
+          final t = phase / 0.72;
+          final fade = sin(t * pi).clamp(0.0, 1.0) * intensity;
+          final startX = size.width * (0.18 + ((i * 37) % 80) / 100.0);
+          final startY = size.height * (0.04 + ((i * 23) % 45) / 100.0);
+          final travel = (135.0 + (i % 3) * 55.0) * scale;
+          final headX = startX - t * travel * 0.72;
+          final headY = startY + t * travel * 0.69;
+          final tailLen = (48.0 + (i % 3) * 18.0) * scale * (0.6 + 0.4 * fade);
+          final tailX = headX + tailLen * 0.72;
+          final tailY = headY - tailLen * 0.69;
+          final head = Offset(headX, headY);
+          final tail = Offset(tailX, tailY);
+          final starColor =
+              i.isEven ? const Color(0xFFFFF1C1) : const Color(0xFFB8E8FF);
+          canvas.drawLine(
+            tail,
+            head,
+            Paint()
+              ..shader = LinearGradient(
+                colors: [
+                  Colors.transparent,
+                  starColor.withValues(alpha: 0.75 * fade),
+                ],
+              ).createShader(Rect.fromPoints(tail, head))
+              ..strokeWidth = (1.6 + (i % 2) * 0.7) * scale
+              ..strokeCap = StrokeCap.round,
+          );
+          canvas.drawCircle(
+            head,
+            2.1 * scale,
+            Paint()..color = Colors.white.withValues(alpha: 0.92 * fade),
+          );
+        }
+        break;
+
+      case VisualCosmicEvent.cosmicAurora:
+        // 3 sweeping translucent northern-lights curtains undulating across upper sky
+        final auroraColors = [
+          const Color(0xFF2EE59D),
+          const Color(0xFF38BDF8),
+          const Color(0xFFA78BFA),
+        ];
+        final baseAlpha = (theme.isLight ? 0.16 : 0.24) * intensity;
+        for (int b = 0; b < 3; b++) {
+          final baseY = size.height * (0.14 + b * 0.095);
+          final amp = (20.0 + b * 7.0) * scale;
+          final path = Path();
+          const steps = 16;
+          for (int s = 0; s <= steps; s++) {
+            final u = s / steps;
+            final x = u * size.width;
+            final y = baseY +
+                sin(u * pi * 2.1 + engine.time * (0.75 + b * 0.18) + b * 1.4) *
+                    amp +
+                cos(u * pi * 1.3 - engine.time * 0.5 + b) * amp * 0.4;
+            if (s == 0) {
+              path.moveTo(x, y);
+            } else {
+              path.lineTo(x, y);
+            }
+          }
+          final ribbonH = (56.0 + b * 14.0) * scale;
+          for (int s = steps; s >= 0; s--) {
+            final u = s / steps;
+            final x = u * size.width;
+            final y = baseY +
+                ribbonH +
+                sin(u * pi * 2.1 + engine.time * (0.75 + b * 0.18) + b * 1.4) *
+                    amp *
+                    0.85;
+            path.lineTo(x, y);
+          }
+          path.close();
+          canvas.drawPath(
+            path,
+            Paint()
+              ..shader = LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  auroraColors[b].withValues(alpha: 0.0),
+                  auroraColors[b].withValues(alpha: baseAlpha),
+                  auroraColors[b].withValues(alpha: 0.0),
+                ],
+              ).createShader(
+                Rect.fromLTWH(0, baseY - amp, size.width, ribbonH + amp * 2),
+              ),
+          );
+        }
+        break;
+
+      case VisualCosmicEvent.none:
+        break;
+    }
+  }
+
   void _drawSpaceMeteor(
     Canvas canvas,
     SpaceMeteor m,
@@ -2158,64 +2403,208 @@ class GamePainter extends CustomPainter {
     double Function(double) toScreenY,
   ) {
     if (m.telegraphLeft > 0) {
-      // Sleek pulsing trajectory warning line + edge alert diamond
-      final pulse = 0.55 + 0.45 * sin(engine.time * 24.0);
+      // Dramatic wide pulsing danger corridor + edge warning chevron for the giant meteor
+      final pulse = 0.55 + 0.45 * sin(engine.time * 22.0);
       final p0 = Offset(toScreenX(m.startX), toScreenY(m.startY));
       final p1 = Offset(
         toScreenX(m.startX + m.vx * 1.9),
         toScreenY(m.startY + m.vy * 1.9),
       );
+      // Translucent wide danger band matching the giant meteor's silhouette
       canvas.drawLine(
         p0,
         p1,
         Paint()
-          ..color = theme.danger.withValues(alpha: 0.26 * pulse)
-          ..strokeWidth = 2.0 * scale
+          ..color = const Color(0xFFFF4D2D).withValues(alpha: 0.11 * pulse)
+          ..strokeWidth = m.radius * 1.75 * scale
+          ..strokeCap = StrokeCap.round,
+      );
+      // Crisp crimson-gold center trajectory laser line
+      canvas.drawLine(
+        p0,
+        p1,
+        Paint()
+          ..color = const Color(0xFFFF7A3D).withValues(alpha: 0.44 * pulse)
+          ..strokeWidth = 2.4 * scale
           ..strokeCap = StrokeCap.round,
       );
       final edgeX = m.vx > 0
-          ? toScreenX(GameEngine.wallMargin + 14)
-          : toScreenX(GameEngine.logicalWidth - GameEngine.wallMargin - 14);
+          ? toScreenX(GameEngine.wallMargin + 18)
+          : toScreenX(GameEngine.logicalWidth - GameEngine.wallMargin - 18);
       final edgePos = Offset(edgeX, p0.dy);
-      _drawSoftGlow(canvas, edgePos, 18 * scale, theme.danger, 0.42 * pulse);
+      _drawSoftGlow(
+        canvas,
+        edgePos,
+        30 * scale,
+        const Color(0xFFFF4D2D),
+        0.55 * pulse,
+      );
+      // Outer pulsing ring + golden-crimson alert diamond
+      canvas.drawCircle(
+        edgePos,
+        13.0 * scale * (0.9 + 0.15 * pulse),
+        Paint()
+          ..color = const Color(0xFFFF6B35).withValues(alpha: 0.72 * pulse)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8 * scale,
+      );
       canvas.drawPath(
-        _polygonPath(edgePos.dx, edgePos.dy, 7.0 * scale, 4, 0),
-        Paint()..color = theme.gold.withValues(alpha: 0.92),
+        _polygonPath(edgePos.dx, edgePos.dy, 9.0 * scale, 4, 0),
+        Paint()..color = const Color(0xFFFFD166).withValues(alpha: 0.95),
       );
       return;
     }
 
-    // Active blazing comet/meteor with tapered golden-crimson tail
+    // Active Giant Molten Deep-Space Asteroid
     final pos = Offset(toScreenX(m.x), toScreenY(m.y));
+    final r = m.radius * scale;
     final spd = sqrt(m.vx * m.vx + m.vy * m.vy);
     final dirX = spd > 1 ? m.vx / spd : 1.0;
-    final dirY = spd > 1 ? m.vy / spd : 0.0;
-    final tailEnd = Offset(
-      pos.dx - dirX * 48 * scale,
-      pos.dy + dirY * 48 * scale,
+    final dirY = spd > 1 ? -m.vy / spd : 0.0; // screen Y is inverted from world Y
+    final travelAngle = atan2(dirY, dirX);
+
+    // 1. Wide multi-layer fiery plasma tail
+    final outerTailEnd = Offset(
+      pos.dx - dirX * 92 * scale,
+      pos.dy - dirY * 92 * scale,
     );
     canvas.drawLine(
-      tailEnd,
+      outerTailEnd,
       pos,
       Paint()
         ..shader = LinearGradient(
           colors: [
             Colors.transparent,
-            theme.danger.withValues(alpha: 0.65),
-            theme.gold.withValues(alpha: 0.95),
+            const Color(0xFFD9261C).withValues(alpha: 0.35),
+            const Color(0xFFFF6B2B).withValues(alpha: 0.75),
           ],
-        ).createShader(Rect.fromPoints(tailEnd, pos))
-        ..strokeWidth = m.radius * 1.45 * scale
+        ).createShader(Rect.fromPoints(outerTailEnd, pos))
+        ..strokeWidth = r * 1.95
         ..strokeCap = StrokeCap.round,
     );
-    _drawSoftGlow(canvas, pos, m.radius * 2.1 * scale, theme.danger, 0.42);
-    canvas.drawCircle(
+    final innerTailEnd = Offset(
+      pos.dx - dirX * 58 * scale,
+      pos.dy - dirY * 58 * scale,
+    );
+    canvas.drawLine(
+      innerTailEnd,
       pos,
-      m.radius * scale,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.transparent,
+            const Color(0xFFFF9F1C).withValues(alpha: 0.72),
+            const Color(0xFFFFF3B0).withValues(alpha: 0.95),
+          ],
+        ).createShader(Rect.fromPoints(innerTailEnd, pos))
+        ..strokeWidth = r * 0.92
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // 2. Trailing hot ember sparks
+    final perpX = -dirY;
+    final perpY = dirX;
+    for (int i = 0; i < 6; i++) {
+      final frac = ((engine.time * 4.5 + i * 0.19) % 1.0);
+      final dist = r * (1.2 + frac * 3.4);
+      final lat = sin(i * 2.3 + engine.time * 7.0) * r * 0.62;
+      final emberPos = Offset(
+        pos.dx - dirX * dist + perpX * lat,
+        pos.dy - dirY * dist + perpY * lat,
+      );
+      final emberR = (2.8 - frac * 1.8) * scale;
+      if (emberR > 0.4) {
+        canvas.drawCircle(
+          emberPos,
+          emberR,
+          Paint()
+            ..color = Color.lerp(
+              const Color(0xFFFFE066),
+              const Color(0xFFFF4D2D),
+              frac,
+            )!
+                .withValues(alpha: (1.0 - frac) * 0.9),
+        );
+      }
+    }
+
+    // 3. Intense radiant heat aura + leading plasma shock bow-wave arc
+    _drawSoftGlow(canvas, pos, r * 2.45, const Color(0xFFFF4D2D), 0.48);
+    canvas.drawArc(
+      Rect.fromCircle(center: pos, radius: r * 1.24),
+      travelAngle - 0.95,
+      1.90,
+      false,
+      Paint()
+        ..color = const Color(0xFFFFF3B0).withValues(alpha: 0.82)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2 * scale
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // 4. Rotating 9-vertex jagged obsidian-basalt asteroid body
+    const jagged = [1.04, 0.84, 1.08, 0.88, 1.02, 0.82, 1.06, 0.90, 0.98];
+    final bodyPath = Path();
+    for (int i = 0; i < jagged.length; i++) {
+      final ang = m.rotAngle + i * (2 * pi / jagged.length);
+      final vr = r * jagged[i];
+      final vx = pos.dx + cos(ang) * vr;
+      final vy = pos.dy + sin(ang) * vr;
+      if (i == 0) {
+        bodyPath.moveTo(vx, vy);
+      } else {
+        bodyPath.lineTo(vx, vy);
+      }
+    }
+    bodyPath.close();
+
+    // Dark volcanic basalt shell with fiery gradient toward leading edge
+    final leadBias = Alignment(dirX * 0.6, dirY * 0.6);
+    canvas.drawPath(
+      bodyPath,
       Paint()
         ..shader = RadialGradient(
-          colors: [Colors.white, theme.gold, theme.danger],
-        ).createShader(Rect.fromCircle(center: pos, radius: m.radius * scale)),
+          center: leadBias,
+          radius: 1.05,
+          colors: const [
+            Color(0xFFFFB74D),
+            Color(0xFF7A1C12),
+            Color(0xFF231416),
+          ],
+          stops: const [0.0, 0.48, 1.0],
+        ).createShader(Rect.fromCircle(center: pos, radius: r * 1.1)),
+    );
+
+    // Glowing molten magma fissures radiating from core
+    final crackPaint = Paint()
+      ..color = const Color(0xFFFFC857).withValues(alpha: 0.88)
+      ..strokeWidth = 1.9 * scale
+      ..strokeCap = StrokeCap.round;
+    for (int c = 0; c < 4; c++) {
+      final ang = m.rotAngle + c * (pi / 2) + 0.35;
+      canvas.drawLine(
+        pos,
+        Offset(pos.dx + cos(ang) * r * 0.72, pos.dy + sin(ang) * r * 0.72),
+        crackPaint,
+      );
+    }
+    // Incandescent molten core heart
+    canvas.drawCircle(
+      pos,
+      r * 0.30,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Colors.white, Color(0xFFFFD166), Color(0xFFFF5722)],
+        ).createShader(Rect.fromCircle(center: pos, radius: r * 0.30)),
+    );
+
+    // Superheated glowing asteroid rim
+    canvas.drawPath(
+      bodyPath,
+      Paint()
+        ..color = const Color(0xFFFF9F43).withValues(alpha: 0.85)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8 * scale,
     );
   }
 

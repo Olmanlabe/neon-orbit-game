@@ -229,6 +229,7 @@ class _GameScreenState extends State<GameScreen>
       _pendingStreakDay = pendingDay;
       _pendingStreakReward = pendingReward;
     });
+    NativeBridge.setAudioProfile(_theme.audioProfile);
     _hudTick.value++;
     _frameTick.value++;
     _blurCanvasTick.value++;
@@ -515,6 +516,7 @@ class _GameScreenState extends State<GameScreen>
         _menuVeilCtrl.forward();
       }
     });
+    NativeBridge.setAudioProfile(_theme.audioProfile);
     _hudTick.value++;
     _frameTick.value++;
     _blurCanvasTick.value++;
@@ -730,6 +732,7 @@ class _GameScreenState extends State<GameScreen>
       await NativeBridge.setString('unlocked_nodes', '0');
       await NativeBridge.setString('unlocked_impacts', '0');
       await NativeBridge.setInt('theme_idx', 0);
+      NativeBridge.setAudioProfile(_theme.audioProfile);
       await NativeBridge.setInt('selected_skin', 0);
       await NativeBridge.setInt('selected_trail', 0);
       await NativeBridge.setInt('selected_node', 0);
@@ -1073,6 +1076,7 @@ class _GameScreenState extends State<GameScreen>
       if (!mounted) return;
       setState(() {
         _selectedThemeIdx = idx;
+        NativeBridge.setAudioProfile(_theme.audioProfile);
         NativeBridge.playSound('shard');
         NativeBridge.hapticLight();
       });
@@ -1095,6 +1099,7 @@ class _GameScreenState extends State<GameScreen>
     setState(() {
       _selectedThemeIdx = idx;
       NativeBridge.setInt('theme_idx', idx);
+      NativeBridge.setAudioProfile(_theme.audioProfile);
       NativeBridge.playSound(unlocked ? 'shard' : 'unlock');
       NativeBridge.hapticLight();
     });
@@ -1622,11 +1627,54 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
                 child: (_engine.state == GameState.menu && !_showIntro)
-                    ? Text(
-                        'ORBELIS',
+                    ? Column(
                         key: const ValueKey('menu_title'),
-                        textAlign: TextAlign.center,
-                        style: orbelisTitleStyle(color: _theme.ink),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'ORBELIS',
+                            textAlign: TextAlign.center,
+                            style: orbelisTitleStyle(color: _theme.ink),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 3.5),
+                            decoration: BoxDecoration(
+                              color: _theme.surface.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: Color(_engine.currentCosmicRank.accentHex)
+                                    .withValues(alpha: 0.42),
+                                width: 0.9,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Color(
+                                        _engine.currentCosmicRank.accentHex),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _engine.currentCosmicRank.title.toUpperCase(),
+                                  style: TextStyle(
+                                    color: _theme.ink.withValues(alpha: 0.72),
+                                    fontSize: 9.8,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.6,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       )
                     : const SizedBox.shrink(key: ValueKey('no_title')),
               ),
@@ -1922,11 +1970,12 @@ class _GameScreenState extends State<GameScreen>
         modeLabel: _modeName(_engine.mode),
         isNewBest: _engine.isNewBest,
         runTitle: _engine.currentRunTitle,
+        rankTitle: _engine.currentCosmicRank.title,
       );
       if (png != null) {
         await NativeBridge.shareScoreCard(
           png,
-          'Orbelis (${_modeName(_engine.mode)} · ${_engine.currentRunTitle}): ${_engine.score} puan yaptım! Sen kaç yapabilirsin?',
+          'Orbelis (${_modeName(_engine.mode)} · ${_engine.currentCosmicRank.title}): ${_engine.score} puan yaptım! Sen kaç yapabilirsin?',
         );
       }
     } finally {
@@ -1956,6 +2005,7 @@ class _GameScreenState extends State<GameScreen>
         modeLabel: modeLabel,
         isNewBest: _engine.lastRunIsNewBest,
         runTitle: _engine.lastRunTitle,
+        rankTitle: _engine.currentCosmicRank.title,
       );
       if (png != null) {
         await NativeBridge.shareScoreCard(
